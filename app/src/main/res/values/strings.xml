@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MapaFest</string>
+    <string name="tile_label">Próximo evento</string>
+</resources>
