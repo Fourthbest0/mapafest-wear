@@ -1,0 +1,133 @@
+package mx.mapafest.wear
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.compose.material.CompactChip
+import androidx.wear.compose.material.ListHeader
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+// Los tres estados posibles de la pantalla.
+sealed interface Estado {
+    data object Cargando : Estado
+    data class Listo(val eventos: List<Evento>) : Estado
+    data object SinConexion : Estado
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                PantallaEventos()
+            }
+        }
+    }
+}
+
+@Composable
+fun PantallaEventos() {
+    var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
+    // Cada vez que cambia "intento" se vuelve a ejecutar la carga (botón Reintentar).
+    var intento by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(intento) {
+        estado = Estado.Cargando
+        estado = try {
+            Estado.Listo(withContext(Dispatchers.IO) { obtenerEventos() })
+        } catch (e: IOException) {
+            Estado.SinConexion
+        }
+    }
+
+    when (val actual = estado) {
+        Estado.Cargando -> Mensaje {
+            CircularProgressIndicator()
+            Text("Cargando eventos…")
+            Text(
+                "La primera vez puede tardar hasta un minuto",
+                style = MaterialTheme.typography.caption3,
+                color = Color.Gray,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Estado.SinConexion -> Mensaje {
+            Text("Sin conexión", fontWeight = FontWeight.Bold)
+            CompactChip(onClick = { intento++ }, label = { Text("Reintentar") })
+        }
+
+        is Estado.Listo ->
+            if (actual.eventos.isEmpty()) {
+                Mensaje {
+                    Text("No hay eventos próximos", textAlign = TextAlign.Center)
+                    CompactChip(onClick = { intento++ }, label = { Text("Actualizar") })
+                }
+            } else {
+                ListaEventos(actual.eventos)
+            }
+    }
+}
+
+@Composable
+fun ListaEventos(eventos: List<Evento>) {
+    // ScalingLazyColumn es la lista de Wear OS: se adapta a pantallas
+    // redondas y se desplaza con la corona/bisel giratorio.
+    ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
+        item { ListHeader { Text("Próximos eventos") } }
+        items(eventos) { evento ->
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(
+                    evento.nombre,
+                    color = Color(evento.color),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${evento.fechaLegible()} · ${if (evento.esDePaga) "De paga" else "Gratis"}",
+                    style = MaterialTheme.typography.caption2,
+                    color = Color.LightGray,
+                )
+            }
+        }
+    }
+}
+
+// Contenido centrado con márgenes para que no se corte en pantallas redondas.
+@Composable
+fun Mensaje(contenido: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = contenido,
+    )
+}
