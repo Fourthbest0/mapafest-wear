@@ -6,6 +6,12 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Tarea 4 — Pruebas unitarias
+- `app/src/test/.../AvisosTest.kt`: 8 casos JUnit para `debeAvisar` y
+  `debePedirResena` — caso válido (36 h), límites exactos (24 h entra,
+  48 h no) e inválidos (muy pronto, ya pasó, no ha terminado).
+- `./gradlew.bat testDebugUnitTest` → 8/8 en verde.
+
 ### Tarea 3 — Calificar
 - `debePedirResena(termino, ahora)` en `Avisos.kt`: pide calificación
   cuando el evento terminó hace 24–48 h (usa `fecha_fin`, si no
@@ -58,7 +64,6 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 - Mergear `fix/resenas-solo-despues` del backend y redesplegar
   (sin eso el reloj puede mandar reseñas de eventos que no han pasado
   y el POST pisaría comentarios de la web).
-- Tarea 4: pruebas unitarias de `debeAvisar`.
 - Tarea 5: consistencia visual (fondos/colores de la web).
 - Tarea 6: `EVIDENCIAS.md`.
 
