@@ -8,7 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +70,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme {
+                // Fondo de la web MapaFest detrás de todas las pantallas.
+                Box(Modifier.fillMaxSize().background(Colores.Fondo)) {
                 // Sin librería de navegación: solo alternamos entre pantallas.
                 // La notificación de calificación llega con extras en el intent.
                 var resenaId by remember {
@@ -87,6 +91,7 @@ class MainActivity : ComponentActivity() {
                     PantallaCuenta(onVolver = { enCuenta = false })
                 } else {
                     PantallaEventos(onCuenta = { enCuenta = true })
+                }
                 }
             }
         }
@@ -120,7 +125,7 @@ fun PantallaEventos(onCuenta: () -> Unit) {
             Text(
                 "La primera vez puede tardar hasta un minuto",
                 style = MaterialTheme.typography.caption3,
-                color = Color.Gray,
+                color = Colores.Texto.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,
             )
         }
@@ -158,7 +163,7 @@ fun ListaEventos(
                 Text(
                     "Sin conexión · mostrando eventos guardados",
                     style = MaterialTheme.typography.caption2,
-                    color = Color(0xFFFFB238),
+                    color = Colores.Ambar,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -175,7 +180,7 @@ fun ListaEventos(
                 Text(
                     "${evento.fechaLegible()} · ${if (evento.esDePaga) "De paga" else "Gratis"}",
                     style = MaterialTheme.typography.caption2,
-                    color = Color.LightGray,
+                    color = Colores.Texto.copy(alpha = 0.7f),
                 )
             }
         }

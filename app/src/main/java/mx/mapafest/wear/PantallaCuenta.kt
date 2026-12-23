@@ -71,7 +71,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
         val vinculadoComo = nombre
         if (vinculadoComo != null) {
             item { ListHeader { Text("Cuenta") } }
-            item { Text("Vinculado como $vinculadoComo", textAlign = TextAlign.Center) }
+            item { Text("Vinculado como $vinculadoComo", color = Colores.Texto, textAlign = TextAlign.Center) }
             item {
                 CompactChip(
                     onClick = { desvincular(context); nombre = null },
@@ -84,7 +84,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                 item {
                     Text(
                         "Tu sesión anterior expiró. Vincula tu cuenta otra vez.",
-                        color = Color(0xFFFFB238),
+                        color = Colores.Ambar,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -93,6 +93,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                 Text(
                     "Escribe el código que aparece en tu Perfil de MapaFest",
                     style = MaterialTheme.typography.caption2,
+                    color = Colores.Texto.copy(alpha = 0.7f),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -104,15 +105,15 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     textStyle = TextStyle(
-                        color = Color.White,
+                        color = Colores.Texto,
                         fontSize = 20.sp,
                         letterSpacing = 4.sp,
                         textAlign = TextAlign.Center,
                     ),
-                    cursorBrush = SolidColor(Color.White),
+                    cursorBrush = SolidColor(Colores.Texto),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Color.Gray, RoundedCornerShape(8.dp))
+                        .border(1.dp, Colores.Texto.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                         .padding(8.dp),
                 )
             }
@@ -153,7 +154,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
             item {
                 Text(
                     "Avisos desactivados: actívalos para recibir recordatorios",
-                    color = Color(0xFFFFB238),
+                    color = Colores.Ambar,
                     textAlign = TextAlign.Center,
                 )
             }

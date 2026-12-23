@@ -6,6 +6,14 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Tarea 5 — Consistencia visual con la web
+- `Colores.kt`: paleta de la web — fondo #14121F, texto #F5F1E8,
+  magenta #FF3D7F (de paga), cian #23D9D9 (gratis), ámbar #FFB238.
+- `MainActivity`: Box con fondo #14121F detrás de todas las pantallas;
+  textos secundarios en #F5F1E8 con alpha, avisos en ámbar.
+- `COLOR_PAGADO`/`COLOR_GRATUITO` actualizados (también pintan el Tile).
+- `PantallaCuenta` y `PantallaResena`: textos y estrellas con la paleta.
+
 ### Tarea 4 — Pruebas unitarias
 - `app/src/test/.../AvisosTest.kt`: 8 casos JUnit para `debeAvisar` y
   `debePedirResena` — caso válido (36 h), límites exactos (24 h entra,
@@ -64,7 +72,6 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 - Mergear `fix/resenas-solo-despues` del backend y redesplegar
   (sin eso el reloj puede mandar reseñas de eventos que no han pasado
   y el POST pisaría comentarios de la web).
-- Tarea 5: consistencia visual (fondos/colores de la web).
 - Tarea 6: `EVIDENCIAS.md`.
 
 ## Cómo probarlo

@@ -12,9 +12,9 @@ import java.util.Locale
 
 private const val URL_RELOJ = "https://mapafest-backend.onrender.com/api/eventos/reloj"
 
-// Colores por categoría, en formato ARGB.
-const val COLOR_PAGADO = 0xFFFF00FF.toInt()   // magenta
-const val COLOR_GRATUITO = 0xFF00FFFF.toInt() // cian
+// Colores por categoría, en formato ARGB (paleta de la web MapaFest).
+const val COLOR_PAGADO = 0xFFFF3D7F.toInt()   // magenta de paga
+const val COLOR_GRATUITO = 0xFF23D9D9.toInt() // cian gratis
 
 private val FORMATO_FECHA = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 

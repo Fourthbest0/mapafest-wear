@@ -93,6 +93,7 @@ fun PantallaResena(
         item {
             Text(
                 "Califica $nombreEvento",
+                color = Colores.Texto,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
@@ -101,6 +102,7 @@ fun PantallaResena(
             Text(
                 if (seleccion == 0) "Toca una estrella"
                 else "★".repeat(seleccion) + "☆".repeat(5 - seleccion),
+                color = Colores.Ambar,
                 fontSize = 28.sp,
                 textAlign = TextAlign.Center,
             )
@@ -139,7 +141,7 @@ fun PantallaResena(
                                     }
                                 }
                             },
-                            label = { Text("★".repeat(estrellas)) },
+                            label = { Text("★".repeat(estrellas), color = Colores.Ambar) },
                         )
                     }
                 }
