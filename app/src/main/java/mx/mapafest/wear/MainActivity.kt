@@ -1,8 +1,13 @@
 package mx.mapafest.wear
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -42,8 +47,22 @@ sealed interface Estado {
 }
 
 class MainActivity : ComponentActivity() {
+
+    // Android 13+ pide el permiso de notificaciones en ejecución.
+    // Si el usuario lo niega, la app sigue igual: solo no llegan avisos.
+    private val pedirNotificaciones = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* no hace falta guardar la respuesta */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        programarAvisos(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             MaterialTheme {
                 // Sin librería de navegación: solo alternamos entre dos pantallas.

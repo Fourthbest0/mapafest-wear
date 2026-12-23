@@ -55,6 +55,11 @@ fun guardarVinculacion(context: Context, vinculacion: Vinculacion) {
         .apply()
 }
 
+// Token del reloj para llamar a la API (solo favoritos y reseñas).
+// Null si el reloj no está vinculado.
+fun tokenVinculado(context: Context): String? =
+    preferencias(context).getString("token", null)
+
 // Nombre de la cuenta vinculada, o null si el reloj no está vinculado.
 fun nombreVinculado(context: Context): String? {
     val prefs = preferencias(context)

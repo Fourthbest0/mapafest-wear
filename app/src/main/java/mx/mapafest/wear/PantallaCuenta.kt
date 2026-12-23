@@ -119,6 +119,9 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                 item { Text(mensaje, color = Color(0xFFFF6B6B), textAlign = TextAlign.Center) }
             }
         }
+        item {
+            CompactChip(onClick = { enviarAvisoPrueba(context) }, label = { Text("Probar aviso") })
+        }
         item { CompactChip(onClick = onVolver, label = { Text("Volver") }) }
     }
 }
