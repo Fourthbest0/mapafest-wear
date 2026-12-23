@@ -1,11 +1,16 @@
 package mx.mapafest.wear
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,13 +64,44 @@ fun PantallaCuenta(onVolver: () -> Unit) {
 
     BackHandler(onBack = onVolver)
 
-    // Android 13+ puede negar las notificaciones; en ese caso lo decimos
-    // y ofrecemos reintentar (la app no truena).
-    val avisosActivos = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED
+    // areNotificationsEnabled cubre los dos casos: permiso negado
+    // (Android 13+) y notificaciones apagadas en los ajustes del reloj.
+    val avisosActivos = NotificationManagerCompat.from(context).areNotificationsEnabled()
     // permisoEstado se lee para que la pantalla se actualice al responder.
     val refrescoPermiso = permisoEstado
+    // Y también al volver a la app: si el usuario tocó los avisos en
+    // Ajustes, el aviso "Avisos desactivados" desaparece solo.
+    RecargarAlVolver { permisoEstado++ }
+
+    // Vuelve a pedir el permiso si aún se puede mostrar el diálogo;
+    // si ya se negó dos veces o se apagó en Ajustes, abre los ajustes
+    // de notificaciones de la app (el diálogo del sistema no vuelve).
+    fun activarAvisos() {
+        val actividad = context as? android.app.Activity
+        val puedePedirDeNuevo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            actividad != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                actividad, Manifest.permission.POST_NOTIFICATIONS
+            )
+        if (puedePedirDeNuevo) {
+            launcherPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val ajustes = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            runCatching { context.startActivity(ajustes) }.onFailure {
+                // Algunos WearOS no tienen esa pantalla: cae a la ficha
+                // general de la app en ajustes.
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }
+        }
+    }
 
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         val vinculadoComo = nombre
@@ -160,9 +196,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
             }
             item {
                 CompactChip(
-                    onClick = {
-                        launcherPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    },
+                    onClick = { activarAvisos() },
                     label = { Text("Activar avisos") },
                 )
             }

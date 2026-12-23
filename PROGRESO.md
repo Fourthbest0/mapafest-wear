@@ -6,6 +6,19 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Arreglos (feedback)
+- "Activar avisos": si el permiso ya se negó de forma permanente o las
+  notificaciones se apagaron en Ajustes, el botón abre los ajustes de
+  notificaciones de la app (`ACTION_APP_NOTIFICATION_SETTINGS`, con
+  fallback a la ficha de la app). Solo vuelve a mostrar el diálogo del
+  sistema si aún se puede (`shouldShowRequestPermissionRationale`).
+  Además el estado ahora usa `areNotificationsEnabled()`, que también
+  detecta avisos apagados en ajustes aunque el permiso exista.
+- Recarga al volver (ON_RESUME): nuevo helper `RecargarAlVolver()` con
+  `LifecycleEventObserver`. `PantallaEventos` recarga la lista al volver
+  a la app (mismo camino que Reintentar, con cache si no hay red) y
+  `PantallaCuenta` refresca el estado de avisos sin re-entrar.
+
 ### Tarea 6 — EVIDENCIAS.md
 - Diagrama del flujo reloj↔backend, tabla de permisos y datos
   guardados, y 15 casos de caja negra (CB-01 a CB-15) con la columna

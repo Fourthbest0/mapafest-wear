@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.CircularProgressIndicator
@@ -102,8 +106,10 @@ class MainActivity : ComponentActivity() {
 fun PantallaEventos(onCuenta: () -> Unit) {
     val context = LocalContext.current
     var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
-    // Cada vez que cambia "intento" se vuelve a ejecutar la carga (botón Reintentar).
+    // Cada vez que cambia "intento" se vuelve a ejecutar la carga
+    // (botón Reintentar y también al volver a la app desde ON_RESUME).
     var intento by remember { mutableIntStateOf(0) }
+    RecargarAlVolver { intento++ }
 
     LaunchedEffect(intento) {
         estado = Estado.Cargando
@@ -185,6 +191,25 @@ fun ListaEventos(
             }
         }
         item { CompactChip(onClick = onCuenta, label = { Text("Cuenta") }) }
+    }
+}
+
+// Ejecuta [alVolver] cada vez que la app regresa al frente (ON_RESUME),
+// sin contar la primera composición — así la pantalla se actualiza sola
+// al salir y volver del reloj, sin pasar por otra pantalla.
+@Composable
+fun RecargarAlVolver(alVolver: () -> Unit) {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        var primera = true
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) {
+                if (primera) primera = false else alVolver()
+            }
+        }
+        val ciclo = (context as? LifecycleOwner)?.lifecycle
+        ciclo?.addObserver(observador)
+        onDispose { ciclo?.removeObserver(observador) }
     }
 }
 
