@@ -6,6 +6,11 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Tarea 6 — EVIDENCIAS.md
+- Diagrama del flujo reloj↔backend, tabla de permisos y datos
+  guardados, y 15 casos de caja negra (CB-01 a CB-15) con la columna
+  "Resultado obtenido" vacía para llenar a mano.
+
 ### Tarea 5 — Consistencia visual con la web
 - `Colores.kt`: paleta de la web — fondo #14121F, texto #F5F1E8,
   magenta #FF3D7F (de paga), cian #23D9D9 (gratis), ámbar #FFB238.
@@ -70,9 +75,6 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Falta
 - Mergear `fix/resenas-solo-despues` del backend y redesplegar
-  (sin eso el reloj puede mandar reseñas de eventos que no han pasado
-  y el POST pisaría comentarios de la web).
-- Tarea 6: `EVIDENCIAS.md`.
 
 ## Cómo probarlo
 1. `./gradlew.bat assembleDebug` e instalar en el reloj/emulador Wear.

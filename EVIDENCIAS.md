@@ -1,0 +1,94 @@
+# Evidencias — MapaFest Wear
+
+App Wear OS standalone (sin teléfono, sin Firebase). Backend Node/Express
++ PostgreSQL en https://mapafest-backend.onrender.com (Render gratis:
+la primera petición puede tardar ~1 min mientras despierta).
+
+## 1. Diagrama del flujo reloj ↔ backend
+
+```
+                        ┌──────────────────────────┐
+                        │       Reloj (Wear OS)     │
+                        │                          │
+                        │  MainActivity (Compose)  │
+                        │   ├─ PantallaEventos      │
+                        │   ├─ PantallaCuenta       │
+                        │   └─ PantallaResena       │
+                        │                          │
+                        │  ProximoEventoTileService│
+                        │  AvisosFavoritosWorker   │
+                        │   (WorkManager, 6 h)     │
+                        └───────┬──────────┬───────┘
+              HTTPS/JSON        │          │
+        (público, sin token)    │          │  (Bearer token 30 días)
+                                ▼          ▼
+              GET /api/eventos/reloj   /api/favoritos
+                                        /api/resenas/mias
+                                        POST /api/resenas
+                                ┌───────┴──────────┐
+                                │   Backend        │
+                                │  Express + JWT   │
+                                │  PostgreSQL      │
+                                └──────────────────┘
+
+Vinculación (una vez, desde la web):
+  Web genera código de 6 dígitos (5 min, un solo uso)
+    → reloj: POST /api/auth/reloj/canjear {codigo}
+    → backend devuelve {token, usuario}
+    → reloj guarda token en SharedPreferences (30 días)
+```
+
+Flujo de avisos:
+
+```
+Worker cada 6 h (solo con red)
+  → GET /api/favoritos
+  → para cada favorito:
+       si falta 24–48 h para que empiece → notificación "Mañana: X"
+       si terminó hace 24–48 h y no hay reseña → notificación "¿Qué tal estuvo X?"
+  → ids ya notificados en SharedPreferences (no se repiten)
+  → tocar notificación abre la app (lista o pantalla de calificación)
+```
+
+## 2. Permisos y datos guardados
+
+### Permisos (AndroidManifest.xml)
+
+| Permiso | Para qué | Cuándo se pide |
+|---|---|---|
+| `INTERNET` | Llamar al backend | Automático |
+| `POST_NOTIFICATIONS` | Mostrar avisos y calificaciones | En ejecución, al abrir la app (Android 13+) |
+| `RECEIVE_BOOT_COMPLETED` | Que WorkManager reagende los avisos tras reiniciar el reloj | Automático |
+
+Si el usuario niega `POST_NOTIFICATIONS` la app no truena: en Cuenta se
+muestra "Avisos desactivados" con botón "Activar avisos".
+
+### Datos guardados (SharedPreferences, privados de la app)
+
+| Archivo | Contenido | Cuándo |
+|---|---|---|
+| `cuenta_reloj` | `token` (JWT 30 días), `nombre`, marca `sesion_expirada` | Al vincular con código |
+| `cache_eventos` | Últimos eventos de `/api/eventos/reloj` en JSON | Cada carga exitosa |
+| `avisos_enviados` | IDs de eventos ya avisados (`ids`) y ya solicitados para calificar (`resenas`) | Cada ciclo del worker |
+
+No se guarda nada fuera de la app; no hay Firebase ni analítica.
+
+## 3. Casos de caja negra
+
+| ID | Pasos | Resultado esperado | Resultado obtenido |
+|---|---|---|---|
+| CB-01 | Abrir la app con internet | Lista los próximos eventos con fecha y tipo (De paga/Gratis) | |
+| CB-02 | Abrir la app en modo avión | Muestra los últimos eventos guardados + aviso "Sin conexión · mostrando eventos guardados" | |
+| CB-03 | Abrir la app en modo avión sin datos previos | Mensaje "Sin conexión" con botón Reintentar | |
+| CB-04 | Cuenta → escribir código de 6 dígitos válido (de la web) → Vincular | Muestra "Vinculado como <nombre>" | |
+| CB-05 | Cuenta → código inválido o expirado | Mensaje de error del backend, sin vincular | |
+| CB-06 | Negar el permiso de notificaciones al abrir la app | La app funciona normal; en Cuenta aparece "Avisos desactivados" + botón "Activar avisos" | |
+| CB-07 | Cuenta → "Probar aviso" | Llega notificación "Prueba MapaFest" que vibra y al tocarla abre la app | |
+| CB-08 | Favorito en la web a 24–48 h de empezar + worker corre | Notificación "Mañana: <evento>" una sola vez | |
+| CB-09 | Evento favorito ya avisado | No se repite la notificación en ciclos siguientes | |
+| CB-10 | Evento favorito que terminó hace 24–48 h sin reseña | Notificación "¿Qué tal estuvo X?" → abre pantalla de calificación | |
+| CB-11 | Calificar con 1–5 estrellas | POST /api/resenas guarda la calificación; pantalla "¡Gracias por calificar!" | |
+| CB-12 | Evento ya calificado en la web | El worker no vuelve a pedir calificación | |
+| CB-13 | Token vencido (>30 días) o revocado | Próximo ciclo del worker desvincula; Cuenta pide código y muestra "Tu sesión anterior expiró" | |
+| CB-14 | Deslizar a la Tile | Muestra el próximo evento con su color por categoría | |
+| CB-15 | Sin favoritos | El worker no manda notificaciones y la app funciona igual | |
