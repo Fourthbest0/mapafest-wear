@@ -1,0 +1,66 @@
+package mx.mapafest.wear
+
+import android.content.Context
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val URL_CANJEAR = "https://mapafest-backend.onrender.com/api/auth/reloj/canjear"
+private const val PREFERENCIAS = "cuenta_reloj"
+
+data class Vinculacion(val token: String, val nombre: String)
+
+// El servidor contestó, pero rechazó el código (inválido, expirado,
+// ya usado o demasiados intentos). El mensaje viene del backend.
+class CodigoRechazadoException(mensaje: String) : Exception(mensaje)
+
+// Manda el código de 6 dígitos y recibe el token del reloj (dura 30 días).
+// Lanza IOException si no hay conexión.
+fun canjearCodigo(codigo: String): Vinculacion {
+    val conexion = URL(URL_CANJEAR).openConnection() as HttpURLConnection
+    conexion.connectTimeout = 15_000
+    conexion.readTimeout = 60_000 // Render puede tardar en despertar
+    conexion.requestMethod = "POST"
+    conexion.doOutput = true
+    conexion.setRequestProperty("Content-Type", "application/json")
+    try {
+        conexion.outputStream.use {
+            it.write(JSONObject().put("codigo", codigo).toString().toByteArray())
+        }
+        if (conexion.responseCode == HttpURLConnection.HTTP_OK) {
+            val json = JSONObject(conexion.inputStream.bufferedReader().use { it.readText() })
+            return Vinculacion(json.getString("token"), json.getJSONObject("usuario").getString("nombre"))
+        }
+        // Los errores del backend vienen como { error } o { mensaje }.
+        val cuerpo = conexion.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val mensaje = runCatching {
+            val json = JSONObject(cuerpo)
+            json.optString("error").ifEmpty { json.optString("mensaje") }
+        }.getOrDefault("")
+        throw CodigoRechazadoException(mensaje.ifEmpty { "No se pudo vincular" })
+    } finally {
+        conexion.disconnect()
+    }
+}
+
+// El token se guarda en SharedPreferences: es privado de la app y
+// sobrevive a reinicios del reloj.
+private fun preferencias(context: Context) =
+    context.getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE)
+
+fun guardarVinculacion(context: Context, vinculacion: Vinculacion) {
+    preferencias(context).edit()
+        .putString("token", vinculacion.token)
+        .putString("nombre", vinculacion.nombre)
+        .apply()
+}
+
+// Nombre de la cuenta vinculada, o null si el reloj no está vinculado.
+fun nombreVinculado(context: Context): String? {
+    val prefs = preferencias(context)
+    return if (prefs.getString("token", null) != null) prefs.getString("nombre", null) else null
+}
+
+fun desvincular(context: Context) {
+    preferencias(context).edit().clear().apply()
+}

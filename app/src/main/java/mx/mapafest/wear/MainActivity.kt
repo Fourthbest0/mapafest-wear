@@ -46,14 +46,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                PantallaEventos()
+                // Sin librería de navegación: solo alternamos entre dos pantallas.
+                var enCuenta by remember { mutableStateOf(false) }
+                if (enCuenta) {
+                    PantallaCuenta(onVolver = { enCuenta = false })
+                } else {
+                    PantallaEventos(onCuenta = { enCuenta = true })
+                }
             }
         }
     }
 }
 
 @Composable
-fun PantallaEventos() {
+fun PantallaEventos(onCuenta: () -> Unit) {
     var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
     // Cada vez que cambia "intento" se vuelve a ejecutar la carga (botón Reintentar).
     var intento by remember { mutableIntStateOf(0) }
@@ -89,15 +95,16 @@ fun PantallaEventos() {
                 Mensaje {
                     Text("No hay eventos próximos", textAlign = TextAlign.Center)
                     CompactChip(onClick = { intento++ }, label = { Text("Actualizar") })
+                    CompactChip(onClick = onCuenta, label = { Text("Cuenta") })
                 }
             } else {
-                ListaEventos(actual.eventos)
+                ListaEventos(actual.eventos, onCuenta)
             }
     }
 }
 
 @Composable
-fun ListaEventos(eventos: List<Evento>) {
+fun ListaEventos(eventos: List<Evento>, onCuenta: () -> Unit) {
     // ScalingLazyColumn es la lista de Wear OS: se adapta a pantallas
     // redondas y se desplaza con la corona/bisel giratorio.
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -118,6 +125,7 @@ fun ListaEventos(eventos: List<Evento>) {
                 )
             }
         }
+        item { CompactChip(onClick = onCuenta, label = { Text("Cuenta") }) }
     }
 }
 
