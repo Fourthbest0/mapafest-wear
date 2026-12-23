@@ -68,6 +68,10 @@ class AvisosFavoritosWorker(
         val token = tokenVinculado(applicationContext) ?: return Result.success()
         val favoritos = try {
             obtenerFavoritos(token)
+        } catch (e: TokenExpiradoException) {
+            // El token de 30 días venció: la app pedirá vincular otra vez.
+            marcarSesionExpirada(applicationContext)
+            return Result.success()
         } catch (e: IOException) {
             return Result.retry() // sin red o servidor dormido: reintenta luego
         } catch (e: Exception) {
@@ -87,7 +91,10 @@ class AvisosFavoritosWorker(
 
     private data class Favorito(val id: Int, val nombre: String, val fechaInicio: Instant)
 
-    // GET /api/favoritos devuelve e.* de cada evento: id, nombre,
+    // El servidor rechazó el token del reloj (expiró o es inválido).
+class TokenExpiradoException : Exception("Token expirado")
+
+// GET /api/favoritos devuelve e.* de cada evento: id, nombre,
     // fecha_inicio, categoria (ISO 8601 en UTC).
     private fun obtenerFavoritos(token: String): List<Favorito> {
         val conexion = URL(URL_FAVORITOS).openConnection() as HttpURLConnection
@@ -95,6 +102,9 @@ class AvisosFavoritosWorker(
         conexion.readTimeout = 60_000
         conexion.setRequestProperty("Authorization", "Bearer $token")
         try {
+            if (conexion.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                throw TokenExpiradoException()
+            }
             if (conexion.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IOException("El servidor respondió ${conexion.responseCode}")
             }

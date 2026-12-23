@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +43,9 @@ import java.io.IOException
 // Los tres estados posibles de la pantalla.
 sealed interface Estado {
     data object Cargando : Estado
-    data class Listo(val eventos: List<Evento>) : Estado
+    // desdeCache = true cuando no hubo conexión y se muestran los
+    // últimos eventos guardados.
+    data class Listo(val eventos: List<Evento>, val desdeCache: Boolean = false) : Estado
     data object SinConexion : Estado
 }
 
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun PantallaEventos(onCuenta: () -> Unit) {
+    val context = LocalContext.current
     var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
     // Cada vez que cambia "intento" se vuelve a ejecutar la carga (botón Reintentar).
     var intento by remember { mutableIntStateOf(0) }
@@ -86,9 +90,13 @@ fun PantallaEventos(onCuenta: () -> Unit) {
     LaunchedEffect(intento) {
         estado = Estado.Cargando
         estado = try {
-            Estado.Listo(withContext(Dispatchers.IO) { obtenerEventos() })
+            val eventos = withContext(Dispatchers.IO) { obtenerEventos() }
+            guardarEventosEnCache(context, eventos)
+            Estado.Listo(eventos)
         } catch (e: IOException) {
-            Estado.SinConexion
+            // Sin conexión: si hay eventos guardados se muestran con aviso.
+            eventosEnCache(context)?.let { Estado.Listo(it, desdeCache = true) }
+                ?: Estado.SinConexion
         }
     }
 
@@ -117,17 +125,31 @@ fun PantallaEventos(onCuenta: () -> Unit) {
                     CompactChip(onClick = onCuenta, label = { Text("Cuenta") })
                 }
             } else {
-                ListaEventos(actual.eventos, onCuenta)
+                ListaEventos(actual.eventos, onCuenta, avisoSinConexion = actual.desdeCache)
             }
     }
 }
 
 @Composable
-fun ListaEventos(eventos: List<Evento>, onCuenta: () -> Unit) {
+fun ListaEventos(
+    eventos: List<Evento>,
+    onCuenta: () -> Unit,
+    avisoSinConexion: Boolean = false,
+) {
     // ScalingLazyColumn es la lista de Wear OS: se adapta a pantallas
     // redondas y se desplaza con la corona/bisel giratorio.
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { ListHeader { Text("Próximos eventos") } }
+        if (avisoSinConexion) {
+            item {
+                Text(
+                    "Sin conexión · mostrando eventos guardados",
+                    style = MaterialTheme.typography.caption2,
+                    color = Color(0xFFFFB238),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         items(eventos) { evento ->
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text(

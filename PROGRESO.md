@@ -6,6 +6,18 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Tarea 2 — Permisos y desconexiones
+- Sin internet: `PantallaEventos` guarda la última lista buena en
+  SharedPreferences (`cache_eventos`); si la descarga falla muestra los
+  eventos guardados con el aviso "Sin conexión · mostrando eventos
+  guardados". Solo si nunca hubo datos muestra "Sin conexión".
+- Token expirado: si `/api/favoritos` responde 401 el worker llama
+  `marcarSesionExpirada()` → desvincula y deja marca; PantallaCuenta
+  muestra "Tu sesión anterior expiró" y pide código otra vez.
+- Notificaciones negadas: `enviarAvisoPrueba`/`avisar` ya no truena sin
+  permiso; PantallaCuenta muestra "Avisos desactivados" con botón
+  "Activar avisos" para reintentar el permiso en ejecución.
+
 ### Tarea 1 — Aviso de favoritos
 - `Avisos.kt`: lógica pura `debeAvisar(fechaInicio, ahora)` — avisa cuando
   falta entre 24 y 48 h para el evento ("un día antes" con margen).
@@ -25,8 +37,6 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 - `tokenVinculado()` en `CuentaReloj.kt` expone el token guardado.
 
 ## Falta
-- Tarea 2: permisos y desconexiones (mensaje si niegan notificaciones,
-  eventos cacheados sin internet, 401 → volver a vincular).
 - Tarea 3: calificar evento (POST /api/resenas, 1–5 estrellas, un día
   después). Ojo: el backend hoy acepta reseñas de eventos que no han
   pasado — hay que corregirlo en el repo del backend (rama aparte).
@@ -42,3 +52,7 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
    24–48 h). El aviso llega cuando el worker corre (cada 6 h); para la
    demo usa el botón "Probar aviso" en Cuenta.
 5. Verificar que tocar la notificación abre la app y que no se repite.
+6. Sin internet (modo avión): la lista muestra los últimos eventos
+   guardados con aviso ámbar.
+7. Si el token vence (o se borra del servidor), el próximo ciclo del
+   worker desvincula y Cuenta pide código de nuevo.

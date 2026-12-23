@@ -1,6 +1,12 @@
 package mx.mapafest.wear
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,8 +51,21 @@ fun PantallaCuenta(onVolver: () -> Unit) {
     var codigo by remember { mutableStateOf("") }
     var enviando by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Cambia al responder el diálogo de permiso para re-componer el aviso.
+    var permisoEstado by remember { mutableIntStateOf(0) }
+    val launcherPermiso = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { permisoEstado++ }
 
     BackHandler(onBack = onVolver)
+
+    // Android 13+ puede negar las notificaciones; en ese caso lo decimos
+    // y ofrecemos reintentar (la app no truena).
+    val avisosActivos = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+    // permisoEstado se lee para que la pantalla se actualice al responder.
+    val refrescoPermiso = permisoEstado
 
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         val vinculadoComo = nombre
@@ -60,6 +80,15 @@ fun PantallaCuenta(onVolver: () -> Unit) {
             }
         } else {
             item { ListHeader { Text("Vincular cuenta") } }
+            if (sesionExpirada(context)) {
+                item {
+                    Text(
+                        "Tu sesión anterior expiró. Vincula tu cuenta otra vez.",
+                        color = Color(0xFFFFB238),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             item {
                 Text(
                     "Escribe el código que aparece en tu Perfil de MapaFest",
@@ -100,6 +129,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                                 try {
                                     val vinculacion = withContext(Dispatchers.IO) { canjearCodigo(codigo) }
                                     guardarVinculacion(context, vinculacion)
+                                    limpiarSesionExpirada(context)
                                     nombre = vinculacion.nombre
                                     codigo = ""
                                 } catch (e: CodigoRechazadoException) {
@@ -117,6 +147,23 @@ fun PantallaCuenta(onVolver: () -> Unit) {
             }
             error?.let { mensaje ->
                 item { Text(mensaje, color = Color(0xFFFF6B6B), textAlign = TextAlign.Center) }
+            }
+        }
+        if (!avisosActivos) {
+            item {
+                Text(
+                    "Avisos desactivados: actívalos para recibir recordatorios",
+                    color = Color(0xFFFFB238),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            item {
+                CompactChip(
+                    onClick = {
+                        launcherPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    label = { Text("Activar avisos") },
+                )
             }
         }
         item {
