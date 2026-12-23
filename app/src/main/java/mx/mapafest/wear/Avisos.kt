@@ -26,7 +26,9 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val URL_FAVORITOS = "https://mapafest-backend.onrender.com/api/favoritos"
+private const val URL_RESENAS_MIAS = "https://mapafest-backend.onrender.com/api/resenas/mias"
 private const val CANAL_AVISOS = "avisos_eventos"
+private const val CANAL_CALIFICAR = "calificar_eventos"
 private const val TRABAJO_AVISOS = "avisos_favoritos"
 private const val HORAS_ENTRE_AVISO_E_INICIO = 24L
 private const val HORAS_MAXIMAS_PARA_AVISAR = 48L
@@ -40,6 +42,15 @@ private val FORMATO_FECHA_AVISO =
 // Si el evento ya pasó o está muy lejos, no se avisa.
 fun debeAvisar(fechaInicio: Instant, ahora: Instant): Boolean {
     val horas = Duration.between(ahora, fechaInicio).toHours()
+    return horas >= HORAS_ENTRE_AVISO_E_INICIO && horas < HORAS_MAXIMAS_PARA_AVISAR
+}
+
+// Decisión pura: ¿toca pedir calificación de este evento?
+// Sí cuando terminó hace entre 24 y 48 horas (un día después), usando
+// fecha_fin si existe o fecha_inicio si no. Ventana igual que debeAvisar
+// para que el worker de 6 h siempre la atrape.
+fun debePedirResena(termino: Instant, ahora: Instant): Boolean {
+    val horas = Duration.between(termino, ahora).toHours()
     return horas >= HORAS_ENTRE_AVISO_E_INICIO && horas < HORAS_MAXIMAS_PARA_AVISAR
 }
 
@@ -57,8 +68,11 @@ fun programarAvisos(context: Context) {
     )
 }
 
-// Revisa favoritos en segundo plano y notifica los eventos que están
-// a ~un día de empezar y aún no se han avisado.
+// El servidor rechazó el token del reloj (expiró o es inválido).
+class TokenExpiradoException : Exception("Token expirado")
+
+// Revisa favoritos en segundo plano: avisa ~un día antes de que empiecen
+// y pide calificación ~un día después de que terminen (si no hay reseña).
 class AvisosFavoritosWorker(
     context: Context,
     params: WorkerParameters,
@@ -78,36 +92,50 @@ class AvisosFavoritosWorker(
             return Result.failure()
         }
 
-        val avisados = avisosYaEnviados(applicationContext)
         val ahora = Instant.now()
+
+        // --- Aviso previo al evento ---
+        val avisados = avisosYaEnviados(applicationContext)
         for (evento in favoritos) {
             if (debeAvisar(evento.fechaInicio, ahora) && avisados.add(evento.id)) {
                 avisar(applicationContext, evento.id, evento.nombre, evento.fechaInicio)
             }
         }
         guardarAvisosEnviados(applicationContext, avisados)
+
+        // --- Petición de calificación un día después ---
+        val yaResenados = try {
+            obtenerResenasMias(token)
+        } catch (e: Exception) {
+            emptySet() // si falla esta consulta no bloquea los avisos
+        }
+        val resenasAvisadas = resenasYaSolicitadas(applicationContext)
+        for (evento in favoritos) {
+            val termino = evento.fechaFin ?: evento.fechaInicio
+            if (debePedirResena(termino, ahora) &&
+                evento.id !in yaResenados &&
+                resenasAvisadas.add(evento.id)
+            ) {
+                avisarCalificar(applicationContext, evento.id, evento.nombre)
+            }
+        }
+        guardarResenasSolicitadas(applicationContext, resenasAvisadas)
+
         return Result.success()
     }
 
-    private data class Favorito(val id: Int, val nombre: String, val fechaInicio: Instant)
+    private data class Favorito(
+        val id: Int,
+        val nombre: String,
+        val fechaInicio: Instant,
+        val fechaFin: Instant?,
+    )
 
-    // El servidor rechazó el token del reloj (expiró o es inválido).
-class TokenExpiradoException : Exception("Token expirado")
-
-// GET /api/favoritos devuelve e.* de cada evento: id, nombre,
-    // fecha_inicio, categoria (ISO 8601 en UTC).
+    // GET /api/favoritos devuelve e.* de cada evento: id, nombre,
+    // fecha_inicio, fecha_fin, categoria (ISO 8601 en UTC).
     private fun obtenerFavoritos(token: String): List<Favorito> {
-        val conexion = URL(URL_FAVORITOS).openConnection() as HttpURLConnection
-        conexion.connectTimeout = 15_000
-        conexion.readTimeout = 60_000
-        conexion.setRequestProperty("Authorization", "Bearer $token")
+        val conexion = abrirConexionAutenticada(URL_FAVORITOS, token)
         try {
-            if (conexion.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                throw TokenExpiradoException()
-            }
-            if (conexion.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IOException("El servidor respondió ${conexion.responseCode}")
-            }
             val texto = conexion.inputStream.bufferedReader().use { it.readText() }
             val arreglo = JSONArray(texto)
             return List(arreglo.length()) { i ->
@@ -116,26 +144,97 @@ class TokenExpiradoException : Exception("Token expirado")
                     id = json.getInt("id"),
                     nombre = json.getString("nombre"),
                     fechaInicio = Instant.parse(json.getString("fecha_inicio")),
+                    fechaFin = json.optString("fecha_fin").takeIf { it.isNotEmpty() }
+                        ?.let { Instant.parse(it) },
                 )
             }
         } finally {
             conexion.disconnect()
         }
     }
+
+    // GET /api/resenas/mias devuelve las reseñas del usuario; aquí solo
+    // importan los evento_id para no pedir calificar dos veces.
+    private fun obtenerResenasMias(token: String): Set<Int> {
+        val conexion = abrirConexionAutenticada(URL_RESENAS_MIAS, token)
+        try {
+            val texto = conexion.inputStream.bufferedReader().use { it.readText() }
+            val arreglo = JSONArray(texto)
+            return (0 until arreglo.length()).map { i ->
+                arreglo.getJSONObject(i).getInt("evento_id")
+            }.toSet()
+        } finally {
+            conexion.disconnect()
+        }
+    }
+
+    private fun abrirConexionAutenticada(url: String, token: String): HttpURLConnection {
+        val conexion = URL(url).openConnection() as HttpURLConnection
+        conexion.connectTimeout = 15_000
+        conexion.readTimeout = 60_000 // Render puede tardar en despertar
+        conexion.setRequestProperty("Authorization", "Bearer $token")
+        when (conexion.responseCode) {
+            HttpURLConnection.HTTP_UNAUTHORIZED -> throw TokenExpiradoException()
+            HttpURLConnection.HTTP_OK -> return conexion
+            else -> throw IOException("El servidor respondió ${conexion.responseCode}")
+        }
+    }
 }
+
+// ---- Preferencias de avisos ya enviados ----
 
 private const val PREFS_AVISOS = "avisos_enviados"
 
-private fun avisosYaEnviados(context: Context): MutableSet<Int> =
+private fun idsGuardados(context: Context, llave: String): MutableSet<Int> =
     context.getSharedPreferences(PREFS_AVISOS, Context.MODE_PRIVATE)
-        .getStringSet("ids", emptySet())
+        .getStringSet(llave, emptySet())
         ?.mapNotNull { it.toIntOrNull() }
         ?.toMutableSet() ?: mutableSetOf()
 
-private fun guardarAvisosEnviados(context: Context, ids: Set<Int>) {
+private fun guardarIds(context: Context, llave: String, ids: Set<Int>) {
     context.getSharedPreferences(PREFS_AVISOS, Context.MODE_PRIVATE).edit()
-        .putStringSet("ids", ids.map { it.toString() }.toSet())
+        .putStringSet(llave, ids.map { it.toString() }.toSet())
         .apply()
+}
+
+private fun avisosYaEnviados(context: Context) = idsGuardados(context, "ids")
+private fun guardarAvisosEnviados(context: Context, ids: Set<Int>) =
+    guardarIds(context, "ids", ids)
+
+private fun resenasYaSolicitadas(context: Context) = idsGuardados(context, "resenas")
+private fun guardarResenasSolicitadas(context: Context, ids: Set<Int>) =
+    guardarIds(context, "resenas", ids)
+
+// ---- Notificaciones ----
+
+private fun tienePermisoNotificaciones(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private fun crearCanal(manager: NotificationManager, id: String, nombre: String, descripcion: String) {
+    manager.createNotificationChannel(
+        NotificationChannel(id, nombre, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            this.description = descripcion
+            enableVibration(true)
+        }
+    )
+}
+
+// PendingIntent que abre MainActivity; extras permite mandar a la
+// pantalla de calificación cuando el aviso es de reseña.
+private fun pendingIntentApp(context: Context, vararg extras: Pair<String, Any>): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+    extras.forEach { (llave, valor) ->
+        when (valor) {
+            is Int -> intent.putExtra(llave, valor)
+            is String -> intent.putExtra(llave, valor)
+        }
+    }
+    return PendingIntent.getActivity(
+        context, 0, intent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 }
 
 // Crea el canal de notificaciones (una sola vez) y publica el aviso.
@@ -143,24 +242,11 @@ private fun guardarAvisosEnviados(context: Context, ids: Set<Int>) {
 // no se muestra nada.
 fun avisar(context: Context, idEvento: Int, nombre: String, fechaInicio: Instant) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-    ) return
+    if (!tienePermisoNotificaciones(context)) return
 
-    manager.createNotificationChannel(
-        NotificationChannel(
-            CANAL_AVISOS, "Avisos de eventos", NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Avisos un día antes de tus eventos favoritos"
-            enableVibration(true)
-        }
-    )
-
-    val abrirApp = PendingIntent.getActivity(
-        context, 0,
-        Intent(context, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    crearCanal(
+        manager, CANAL_AVISOS, "Avisos de eventos",
+        "Avisos un día antes de tus eventos favoritos"
     )
 
     val notificacion = NotificationCompat.Builder(context, CANAL_AVISOS)
@@ -169,7 +255,7 @@ fun avisar(context: Context, idEvento: Int, nombre: String, fechaInicio: Instant
         .setContentText(
             "${FORMATO_FECHA_AVISO.format(fechaInicio.atZone(ZoneId.systemDefault()))} · toca para ver el evento"
         )
-        .setContentIntent(abrirApp)
+        .setContentIntent(pendingIntentApp(context))
         .setAutoCancel(true)
         .build()
 
@@ -177,34 +263,45 @@ fun avisar(context: Context, idEvento: Int, nombre: String, fechaInicio: Instant
     manager.notify(1000 + idEvento, notificacion)
 }
 
+// Aviso para calificar un evento que terminó hace ~un día. Al tocarlo
+// se abre la pantalla de calificación de ese evento.
+fun avisarCalificar(context: Context, idEvento: Int, nombre: String) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!tienePermisoNotificaciones(context)) return
+
+    crearCanal(
+        manager, CANAL_CALIFICAR, "Calificar eventos",
+        "Un día después de tus eventos favoritos, para darles estrellas"
+    )
+
+    val notificacion = NotificationCompat.Builder(context, CANAL_CALIFICAR)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("¿Qué tal estuvo $nombre?")
+        .setContentText("Califícalo de 1 a 5 estrellas")
+        .setContentIntent(
+            pendingIntentApp(context, "resenar_evento_id" to idEvento, "resenar_nombre" to nombre)
+        )
+        .setAutoCancel(true)
+        .build()
+
+    manager.notify(2000 + idEvento, notificacion)
+}
+
 // Aviso de prueba para la demo: no depende de favoritos ni de fechas.
 fun enviarAvisoPrueba(context: Context) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-    ) return
+    if (!tienePermisoNotificaciones(context)) return
 
-    manager.createNotificationChannel(
-        NotificationChannel(
-            CANAL_AVISOS, "Avisos de eventos", NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Avisos un día antes de tus eventos favoritos"
-            enableVibration(true)
-        }
-    )
-
-    val abrirApp = PendingIntent.getActivity(
-        context, 0,
-        Intent(context, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    crearCanal(
+        manager, CANAL_AVISOS, "Avisos de eventos",
+        "Avisos un día antes de tus eventos favoritos"
     )
 
     val notificacion = NotificationCompat.Builder(context, CANAL_AVISOS)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Prueba MapaFest")
         .setContentText("Así se vería un aviso de evento")
-        .setContentIntent(abrirApp)
+        .setContentIntent(pendingIntentApp(context))
         .setAutoCancel(true)
         .build()
     manager.notify(999, notificacion)

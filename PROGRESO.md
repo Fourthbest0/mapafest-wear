@@ -6,6 +6,24 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Tarea 3 — Calificar
+- `debePedirResena(termino, ahora)` en `Avisos.kt`: pide calificación
+  cuando el evento terminó hace 24–48 h (usa `fecha_fin`, si no
+  `fecha_inicio`). Misma ventana que `debeAvisar` para que el worker
+  de 6 h siempre la atrape.
+- El worker también consulta `GET /api/resenas/mias` y no pide
+  calificar eventos que ya tienen reseña; ids avisados se guardan en
+  prefs (`resenas`) para no repetir.
+- `avisarCalificar()`: canal `calificar_eventos`, notificación "¿Qué
+  tal estuvo X?" que abre `MainActivity` con extras del evento.
+- `PantallaResena` (Resenas.kt): 5 chips de estrellas, POST
+  `/api/resenas` con solo `calificacion` (sin comentario, para no
+  pisar comentarios de la web). Errores de red/401 manejados.
+- Backend: rama `fix/resenas-solo-despues` en mapafest-backend —
+  POST /api/resenas rechaza eventos que no han terminado (400) o no
+  existen (404), y al actualizar conserva el comentario si no viene
+  en el body. **Falta mergear y redesplegar Render.**
+
 ### Tarea 2 — Permisos y desconexiones
 - Sin internet: `PantallaEventos` guarda la última lista buena en
   SharedPreferences (`cache_eventos`); si la descarga falla muestra los
@@ -37,9 +55,9 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 - `tokenVinculado()` en `CuentaReloj.kt` expone el token guardado.
 
 ## Falta
-- Tarea 3: calificar evento (POST /api/resenas, 1–5 estrellas, un día
-  después). Ojo: el backend hoy acepta reseñas de eventos que no han
-  pasado — hay que corregirlo en el repo del backend (rama aparte).
+- Mergear `fix/resenas-solo-despues` del backend y redesplegar
+  (sin eso el reloj puede mandar reseñas de eventos que no han pasado
+  y el POST pisaría comentarios de la web).
 - Tarea 4: pruebas unitarias de `debeAvisar`.
 - Tarea 5: consistencia visual (fondos/colores de la web).
 - Tarea 6: `EVIDENCIAS.md`.

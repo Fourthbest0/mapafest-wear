@@ -68,9 +68,22 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme {
-                // Sin librería de navegación: solo alternamos entre dos pantallas.
+                // Sin librería de navegación: solo alternamos entre pantallas.
+                // La notificación de calificación llega con extras en el intent.
+                var resenaId by remember {
+                    mutableStateOf(intent.getIntExtra("resenar_evento_id", -1))
+                }
+                val resenaNombre = remember {
+                    intent.getStringExtra("resenar_nombre") ?: ""
+                }
                 var enCuenta by remember { mutableStateOf(false) }
-                if (enCuenta) {
+                if (resenaId > 0) {
+                    PantallaResena(
+                        eventoId = resenaId,
+                        nombreEvento = resenaNombre,
+                        onVolver = { resenaId = -1 },
+                    )
+                } else if (enCuenta) {
                     PantallaCuenta(onVolver = { enCuenta = false })
                 } else {
                     PantallaEventos(onCuenta = { enCuenta = true })
