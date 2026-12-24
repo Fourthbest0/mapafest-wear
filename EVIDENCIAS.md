@@ -41,13 +41,26 @@ Vinculación (una vez, desde la web):
 Flujo de avisos:
 
 ```
-Worker cada 6 h (solo con red)
+Worker cada 6 h (solo con red)  +  ejecución única al abrir/volver
+  │                              a la app y justo después de vincular
+  ▼
   → GET /api/favoritos
+  → si notificaciones o canal están apagados → no marca nada y sale
   → para cada favorito:
-       si falta 24–48 h para que empiece → notificación "Mañana: X"
+       si aún no empieza y faltan <48 h → notificación con fecha real
        si terminó hace 24–48 h y no hay reseña → notificación "¿Qué tal estuvo X?"
   → ids ya notificados en SharedPreferences (no se repiten)
   → tocar notificación abre la app (lista o pantalla de calificación)
+```
+
+Refresco de la pantalla de eventos:
+
+```
+App en primer plano → recarga GET /api/eventos/reloj cada 30 s
+  (sin volver a "Cargando": actualiza la lista en caliente)
+  → si la lista cambió → TileService.requestUpdate repinta el Tile
+App en segundo plano → la recarga se pausa; al volver (ON_RESUME)
+  recarga una vez y revisa favoritos (trabajo único)
 ```
 
 ## 2. Permisos y datos guardados
@@ -84,8 +97,10 @@ No se guarda nada fuera de la app; no hay Firebase ni analítica.
 | CB-05 | Cuenta → código inválido o expirado | Mensaje de error del backend, sin vincular | |
 | CB-06 | Negar el permiso de notificaciones al abrir la app | La app funciona normal; en Cuenta aparece "Avisos desactivados" + botón "Activar avisos" | |
 | CB-07 | Cuenta → "Probar aviso" | Llega notificación "Prueba MapaFest" que vibra y al tocarla abre la app | |
-| CB-08 | Favorito en la web a 24–48 h de empezar + worker corre | Notificación "Mañana: <evento>" una sola vez | |
+| CB-08 | Favorito en la web a <48 h de empezar (hoy o mañana) + worker corre | Notificación con el nombre y la fecha real de inicio, una sola vez | |
 | CB-09 | Evento favorito ya avisado | No se repite la notificación en ciclos siguientes | |
+| CB-09b | Notificaciones o canal "Avisos de eventos" apagados cuando corre el worker | No se marca el evento como avisado; al reactivarlos se notifica después | |
+| CB-09c | Dejar la app abierta en la lista >30 s | La lista se recarga sola sin parpadeo; si hay eventos nuevos el Tile se actualiza | |
 | CB-10 | Evento favorito que terminó hace 24–48 h sin reseña | Notificación "¿Qué tal estuvo X?" → abre pantalla de calificación | |
 | CB-11 | Calificar con 1–5 estrellas | POST /api/resenas guarda la calificación; pantalla "¡Gracias por calificar!" | |
 | CB-12 | Evento ya calificado en la web | El worker no vuelve a pedir calificación | |
