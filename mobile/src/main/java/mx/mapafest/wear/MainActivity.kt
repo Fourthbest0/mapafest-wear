@@ -19,11 +19,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,23 +35,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-// Los tres estados posibles de la lista.
+// Los tres estados posibles de la lista de eventos.
 sealed interface Estado {
     data object Cargando : Estado
-    // desdeCache = true cuando no hubo conexión y se muestran los
-    // últimos eventos guardados.
     data class Listo(val eventos: List<EventoMovil>, val desdeCache: Boolean = false) : Estado
     data object SinConexion : Estado
 }
@@ -57,16 +62,34 @@ sealed interface Estado {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Sesión guardada de un login anterior (si no venció).
+        var sesion by mutableStateOf(sesionGuardada(this))
+        var avisoExpirada by mutableStateOf(false)
         setContent {
             MaterialTheme {
-                // Sin navegación: un estado decide lista o detalle.
-                var detalle by remember { mutableStateOf<EventoMovil?>(null) }
                 Box(Modifier.fillMaxSize().background(Colores.Fondo)) {
-                    val evento = detalle
-                    if (evento == null) {
-                        PantallaEventos(onEvento = { detalle = it })
+                    val actual = sesion
+                    if (actual == null) {
+                        PantallaLogin(
+                            avisoExpirada = avisoExpirada,
+                            onEntrar = {
+                                sesion = it
+                                avisoExpirada = false
+                            },
+                        )
                     } else {
-                        PantallaDetalle(evento = evento, onVolver = { detalle = null })
+                        PantallaPrincipal(
+                            sesion = actual,
+                            onSesionExpirada = {
+                                borrarSesion(this@MainActivity)
+                                sesion = null
+                                avisoExpirada = true
+                            },
+                            onSalir = {
+                                borrarSesion(this@MainActivity)
+                                sesion = null
+                            },
+                        )
                     }
                 }
             }
@@ -74,11 +97,173 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// ---------- Login ----------
+
 @Composable
-fun PantallaEventos(onEvento: (EventoMovil) -> Unit) {
+fun PantallaLogin(avisoExpirada: Boolean, onEntrar: (Sesion) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var enviando by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("MapaFest", color = Colores.Texto, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Inicia sesión con tu cuenta", color = Colores.Texto.copy(alpha = 0.7f), fontSize = 14.sp)
+        if (avisoExpirada) {
+            Text(
+                "Tu sesión expiró. Inicia sesión de nuevo.",
+                color = Colores.Ambar,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("Correo") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Contraseña") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        if (enviando) {
+            CircularProgressIndicator()
+        } else {
+            Button(
+                onClick = {
+                    scope.launch {
+                        enviando = true
+                        error = null
+                        try {
+                            val sesion = withContext(Dispatchers.IO) {
+                                iniciarSesion(email, password)
+                            }
+                            guardarSesion(context, sesion)
+                            onEntrar(sesion)
+                        } catch (e: CredencialesInvalidasException) {
+                            error = e.message
+                        } catch (e: IOException) {
+                            error = "Sin conexión"
+                        } finally {
+                            enviando = false
+                        }
+                    }
+                },
+                enabled = email.isNotBlank() && password.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Colores.Ambar),
+            ) {
+                Text("Entrar", color = Colores.Fondo)
+            }
+        }
+        error?.let {
+            Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// ---------- App con sesión: eventos + favoritos ----------
+
+@Composable
+fun PantallaPrincipal(
+    sesion: Sesion,
+    onSesionExpirada: () -> Unit,
+    onSalir: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var detalle by remember { mutableStateOf<EventoMovil?>(null) }
+    var favoritos by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var cargandoFavs by remember { mutableStateOf(true) }
+
+    // Carga los ids de favoritos del usuario al entrar.
+    LaunchedEffect(sesion.token) {
+        cargandoFavs = true
+        favoritos = try {
+            withContext(Dispatchers.IO) { idsFavoritos(sesion.token) }
+        } catch (e: TokenExpiradoException) {
+            onSesionExpirada()
+            emptySet()
+        } catch (e: IOException) {
+            emptySet() // sin internet: la lista de eventos usa su cache
+        } finally {
+            cargandoFavs = false
+        }
+    }
+
+    // Marca o quita un favorito; actualiza el set local al confirmar.
+    fun alternarFavorito(evento: EventoMovil) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (evento.id in favoritos) {
+                        quitarFavorito(sesion.token, evento.id)
+                    } else {
+                        agregarFavorito(sesion.token, evento.id)
+                    }
+                }
+                favoritos = if (evento.id in favoritos) {
+                    favoritos - evento.id
+                } else {
+                    favoritos + evento.id
+                }
+            } catch (e: TokenExpiradoException) {
+                onSesionExpirada()
+            } catch (e: IOException) {
+                // Sin conexión: el corazón simplemente no cambia.
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Colores.Fondo)) {
+        val evento = detalle
+        if (evento == null) {
+            PantallaEventos(
+                favoritos = favoritos,
+                cargandoFavs = cargandoFavs,
+                nombreUsuario = sesion.nombre,
+                onEvento = { detalle = it },
+                onFavorito = { alternarFavorito(it) },
+                onSalir = onSalir,
+            )
+        } else {
+            PantallaDetalle(
+                evento = evento,
+                esFavorito = evento.id in favoritos,
+                onVolver = { detalle = null },
+                onFavorito = { alternarFavorito(evento) },
+            )
+        }
+    }
+}
+
+@Composable
+fun PantallaEventos(
+    favoritos: Set<Int>,
+    cargandoFavs: Boolean,
+    nombreUsuario: String,
+    onEvento: (EventoMovil) -> Unit,
+    onFavorito: (EventoMovil) -> Unit,
+    onSalir: () -> Unit,
+) {
     val context = LocalContext.current
     var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
     var intento by remember { mutableIntStateOf(0) }
+    var soloFavoritos by remember { mutableStateOf(false) }
 
     LaunchedEffect(intento) {
         estado = try {
@@ -112,15 +297,39 @@ fun PantallaEventos(onEvento: (EventoMovil) -> Unit) {
             BotonAccion("Reintentar") { intento++ }
         }
 
-        is Estado.Listo ->
-            if (actual.eventos.isEmpty()) {
-                Mensaje {
+        is Estado.Listo -> {
+            val visibles = if (soloFavoritos) {
+                actual.eventos.filter { it.id in favoritos }
+            } else {
+                actual.eventos
+            }
+            when {
+                visibles.isEmpty() && soloFavoritos -> Mensaje {
+                    Text(
+                        if (cargandoFavs) "Cargando favoritos…"
+                        else "No tienes favoritos todavía",
+                        color = Colores.Texto,
+                    )
+                    BotonAccion("Ver todos") { soloFavoritos = false }
+                }
+                visibles.isEmpty() -> Mensaje {
                     Text("No hay eventos próximos", color = Colores.Texto)
                     BotonAccion("Actualizar") { intento++ }
                 }
-            } else {
-                ListaEventos(actual.eventos, actual.desdeCache, onEvento, { intento++ })
+                else -> ListaEventos(
+                    eventos = visibles,
+                    desdeCache = actual.desdeCache,
+                    favoritos = favoritos,
+                    nombreUsuario = nombreUsuario,
+                    soloFavoritos = soloFavoritos,
+                    onEvento = onEvento,
+                    onFavorito = onFavorito,
+                    onAlternarFiltro = { soloFavoritos = !soloFavoritos },
+                    onActualizar = { intento++ },
+                    onSalir = onSalir,
+                )
             }
+        }
     }
 }
 
@@ -128,21 +337,51 @@ fun PantallaEventos(onEvento: (EventoMovil) -> Unit) {
 fun ListaEventos(
     eventos: List<EventoMovil>,
     desdeCache: Boolean,
+    favoritos: Set<Int>,
+    nombreUsuario: String,
+    soloFavoritos: Boolean,
     onEvento: (EventoMovil) -> Unit,
+    onFavorito: (EventoMovil) -> Unit,
+    onAlternarFiltro: () -> Unit,
     onActualizar: () -> Unit,
+    onSalir: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text(
-                "Próximos eventos",
-                color = Colores.Texto,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        "Próximos eventos",
+                        color = Colores.Texto,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Hola, $nombreUsuario",
+                        color = Colores.Texto.copy(alpha = 0.6f),
+                        fontSize = 12.sp,
+                    )
+                }
+                Row {
+                    TextButton(onClick = onAlternarFiltro) {
+                        Text(
+                            if (soloFavoritos) "Todos" else "Favoritos",
+                            color = Colores.Ambar,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    TextButton(onClick = onSalir) {
+                        Text("Salir", color = Colores.Texto.copy(alpha = 0.7f), fontSize = 13.sp)
+                    }
+                }
+            }
         }
         if (desdeCache) {
             item {
@@ -154,7 +393,12 @@ fun ListaEventos(
             }
         }
         items(eventos) { evento ->
-            TarjetaEvento(evento) { onEvento(evento) }
+            TarjetaEvento(
+                evento = evento,
+                esFavorito = evento.id in favoritos,
+                onClick = { onEvento(evento) },
+                onFavorito = { onFavorito(evento) },
+            )
         }
         item {
             BotonAccion("Actualizar", onClick = onActualizar)
@@ -164,7 +408,12 @@ fun ListaEventos(
 }
 
 @Composable
-fun TarjetaEvento(evento: EventoMovil, onClick: () -> Unit) {
+fun TarjetaEvento(
+    evento: EventoMovil,
+    esFavorito: Boolean,
+    onClick: () -> Unit,
+    onFavorito: () -> Unit,
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -173,32 +422,48 @@ fun TarjetaEvento(evento: EventoMovil, onClick: () -> Unit) {
         shape = RoundedCornerShape(12.dp),
         color = Colores.Fondo,
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    evento.nombre,
+                    color = evento.color,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 2,
+                )
+                Text(
+                    evento.fechaLegible(),
+                    color = Colores.Texto.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    if (evento.esDePaga) "De paga" else "Gratis",
+                    color = evento.color,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            // Corazón de favorito: no abre el detalle, solo alterna.
             Text(
-                evento.nombre,
-                color = evento.color,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                maxLines = 2,
-            )
-            Text(
-                evento.fechaLegible(),
-                color = Colores.Texto.copy(alpha = 0.8f),
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(
-                if (evento.esDePaga) "De paga" else "Gratis",
-                color = evento.color,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp),
+                if (esFavorito) "♥" else "♡",
+                color = if (esFavorito) Colores.Ambar else Colores.Texto.copy(alpha = 0.4f),
+                fontSize = 22.sp,
+                modifier = Modifier
+                    .clickable(onClick = onFavorito)
+                    .padding(8.dp),
             )
         }
     }
 }
 
 @Composable
-fun PantallaDetalle(evento: EventoMovil, onVolver: () -> Unit) {
+fun PantallaDetalle(
+    evento: EventoMovil,
+    esFavorito: Boolean,
+    onVolver: () -> Unit,
+    onFavorito: () -> Unit,
+) {
     val context = LocalContext.current
     Column(
         modifier = Modifier
@@ -233,16 +498,30 @@ fun PantallaDetalle(evento: EventoMovil, onVolver: () -> Unit) {
         evento.descripcion?.takeIf { it.isNotBlank() }?.let {
             Text(it, color = Colores.Texto.copy(alpha = 0.85f), fontSize = 14.sp)
         }
-        evento.linkCompra?.takeIf { it.isNotBlank() }?.let { link ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = evento.color),
+                onClick = onFavorito,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (esFavorito) Colores.Ambar else Colores.Texto.copy(alpha = 0.2f)
+                ),
             ) {
-                Text("Comprar boletos", color = Colores.Fondo)
+                Text(
+                    if (esFavorito) "♥ Favorito" else "♡ Agregar a favoritos",
+                    color = if (esFavorito) Colores.Fondo else Colores.Texto,
+                    fontSize = 13.sp,
+                )
+            }
+            evento.linkCompra?.takeIf { it.isNotBlank() }?.let { link ->
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = evento.color),
+                ) {
+                    Text("Comprar boletos", color = Colores.Fondo, fontSize = 13.sp)
+                }
             }
         }
         evento.latitud?.let { lat ->

@@ -24,11 +24,25 @@ dos.
 - Campos null del backend se leen con isNull/opt (mismo bug de
   fecha_fin corregido en el reloj, evitado aquí desde el inicio).
 
+### Parte 2 — Login y favoritos (hecho)
+- `Sesion.kt`: POST /api/auth/login {email,password} → guarda
+  {token, nombre} en SharedPreferences. Credenciales malas → mensaje
+  del backend; sin conexión → "Sin conexión".
+- Sesión vencida: cualquier 401 de la API lanza TokenExpiradoException
+  → se borra la sesión guardada y vuelve la pantalla de login con
+  "Tu sesión expiró. Inicia sesión de nuevo." (el JWT dura ~1 h).
+- `FavoritosApi.kt`: GET /api/favoritos (ids), POST /api/favoritos,
+  DELETE /api/favoritos/:id. 409/404 se tratan como éxito.
+- UI: pantalla de login (correo + contraseña), header con "Hola,
+  <nombre>" + Salir, corazón ♥/♡ en cada tarjeta y botón en el detalle,
+  filtro "Favoritos/Todos" para ver solo los marcados. Sin internet los
+  favoritos quedan vacíos y el corazón no cambia (falla en silencio).
+
 ### Falta (mobile)
-- Parte 2: "Reportar evento" → Firestore colección "reportes"
+- Parte 3: "Reportar evento" → Firestore colección "reportes"
   (google-services.json irá en mobile/, no se sube a git).
-- Parte 3: "Ver en el reloj" → Data Layer MessageClient + confirmación
-  en el reloj; avisar si no hay reloj conectado.
+- Parte 4: Data Layer en los dos sentidos ("Ver en el reloj" y
+  "Comentar en el cel" tras calificar).
 
 ## Hecho (rama avisos → ya mergeada en main)
 
