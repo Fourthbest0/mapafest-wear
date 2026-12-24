@@ -10,33 +10,33 @@ class AvisosTest {
 
     private val ahora: Instant = Instant.parse("2027-01-10T12:00:00Z")
 
-    // ---- debeAvisar: aviso ~un día antes del evento ----
+    // ---- debeAvisar: aviso cuando falta menos de 48 h y no ha empezado ----
 
     @Test
     fun `aviso valido evento dentro de la ventana`() {
-        // Falta 1.5 días: entre 24 y 48 horas → avisa
+        // Falta 1.5 días → avisa
         assertTrue(debeAvisar(ahora.plus(36, ChronoUnit.HOURS), ahora))
+        // Falta 10 h (hoy) → también avisa
+        assertTrue(debeAvisar(ahora.plus(10, ChronoUnit.HOURS), ahora))
     }
 
     @Test
-    fun `aviso limite inferior exacto 24 horas`() {
-        // Exactamente 24 h todavía cuenta como "un día antes"
-        assertTrue(debeAvisar(ahora.plus(24, ChronoUnit.HOURS), ahora))
+    fun `aviso limite inferior evento que empieza ahora`() {
+        // Exactamente ahora todavía "no ha empezado" → avisa
+        assertTrue(debeAvisar(ahora, ahora))
     }
 
     @Test
     fun `aviso limite superior 48 horas no avisa`() {
-        // 48 h o más ya es "demasiado pronto"
+        // 48 h o más ya es "muy lejos"
         assertFalse(debeAvisar(ahora.plus(48, ChronoUnit.HOURS), ahora))
         assertFalse(debeAvisar(ahora.plus(72, ChronoUnit.HOURS), ahora))
     }
 
     @Test
-    fun `aviso invalido evento muy pronto o ya paso`() {
-        // Menos de 24 h: ya es casi el día del evento, no "un día antes"
-        assertFalse(debeAvisar(ahora.plus(10, ChronoUnit.HOURS), ahora))
-        assertFalse(debeAvisar(ahora.plus(1, ChronoUnit.HOURS), ahora))
-        // Ya empezó: nunca se avisa
+    fun `aviso invalido evento ya empezo`() {
+        // Ya empezó (aunque sea hace un minuto): no se avisa
+        assertFalse(debeAvisar(ahora.minus(1, ChronoUnit.MINUTES), ahora))
         assertFalse(debeAvisar(ahora.minus(1, ChronoUnit.HOURS), ahora))
         assertFalse(debeAvisar(ahora.minus(30, ChronoUnit.DAYS), ahora))
     }

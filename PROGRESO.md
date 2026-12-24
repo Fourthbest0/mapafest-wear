@@ -6,6 +6,15 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Aviso más amplio + texto correcto
+- `debeAvisar` ahora cubre "aún no empieza y faltan <48 h" (antes
+  exigía 24–48 h). Comparación por instante, no por horas truncadas,
+  para no avisar eventos que empezaron hace minutos.
+- La notificación muestra el nombre y "Empieza <fecha completa>", así
+  ya no dice "Mañana" cuando el evento es hoy. Regla de calificar
+  intacta (24–48 h después de terminar).
+- Pruebas actualizadas: 8/8 en verde (`testDebugUnitTest`).
+
 ### Revisión de favoritos inmediata
 - `revisarAvisosAhora()`: encola el mismo `AvisosFavoritosWorker` como
   trabajo único con red (`OneTimeWorkRequest`, KEEP para no duplicar).

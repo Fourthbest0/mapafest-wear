@@ -33,19 +33,20 @@ private const val CANAL_AVISOS = "avisos_eventos"
 private const val CANAL_CALIFICAR = "calificar_eventos"
 private const val TRABAJO_AVISOS = "avisos_favoritos"
 private const val TRABAJO_AVISOS_AHORA = "avisos_favoritos_ahora"
-private const val HORAS_ENTRE_AVISO_E_INICIO = 24L
+private const val HORAS_ENTRE_AVISO_E_INICIO = 24L // solo para reseñas
 private const val HORAS_MAXIMAS_PARA_AVISAR = 48L
 private const val INTERVALO_TRABAJO_HORAS = 6L
 private val FORMATO_FECHA_AVISO =
     DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 
 // Decisión pura: ¿hay que avisar de este evento ahora?
-// Sí cuando falta entre 24 y 48 horas para que empiece: "un día antes"
-// con margen para que el trabajo periódico (cada 6 h) siempre lo atrape.
-// Si el evento ya pasó o está muy lejos, no se avisa.
+// Sí cuando el evento aún no empieza y falta menos de 48 horas: cubre
+// tanto "mañana" como "hoy". Si ya empezó o está lejos, no se avisa.
 fun debeAvisar(fechaInicio: Instant, ahora: Instant): Boolean {
-    val horas = Duration.between(ahora, fechaInicio).toHours()
-    return horas >= HORAS_ENTRE_AVISO_E_INICIO && horas < HORAS_MAXIMAS_PARA_AVISAR
+    // isBefore en vez de toHours: un evento que ya empezó hace minutos
+    // no debe avisar (toHours truncaría a 0 y lo marcaría como "ahora").
+    if (fechaInicio.isBefore(ahora)) return false
+    return Duration.between(ahora, fechaInicio) < Duration.ofHours(HORAS_MAXIMAS_PARA_AVISAR)
 }
 
 // Decisión pura: ¿toca pedir calificación de este evento?
@@ -278,11 +279,13 @@ fun avisar(context: Context, idEvento: Int, nombre: String, fechaInicio: Instant
         "Avisos un día antes de tus eventos favoritos"
     )
 
+    val inicio = fechaInicio.atZone(ZoneId.systemDefault())
     val notificacion = NotificationCompat.Builder(context, CANAL_AVISOS)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("Mañana: $nombre")
+        .setContentTitle(nombre)
+        // La fecha completa evita decir "Mañana" cuando el evento es hoy.
         .setContentText(
-            "${FORMATO_FECHA_AVISO.format(fechaInicio.atZone(ZoneId.systemDefault()))} · toca para ver el evento"
+            "Empieza ${FORMATO_FECHA_AVISO.format(inicio)} · toca para ver el evento"
         )
         .setContentIntent(pendingIntentApp(context))
         .setAutoCancel(true)
