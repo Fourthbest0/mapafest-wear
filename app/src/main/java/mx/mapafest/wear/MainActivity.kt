@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         programarAvisos(this)
+        revisarAvisosAhora(this) // primera revisión sin esperar 6 h
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -109,7 +110,10 @@ fun PantallaEventos(onCuenta: () -> Unit) {
     // Cada vez que cambia "intento" se vuelve a ejecutar la carga
     // (botón Reintentar y también al volver a la app desde ON_RESUME).
     var intento by remember { mutableIntStateOf(0) }
-    RecargarAlVolver { intento++ }
+    RecargarAlVolver {
+        intento++
+        revisarAvisosAhora(context) // y revisar favoritos al volver
+    }
 
     LaunchedEffect(intento) {
         estado = Estado.Cargando

@@ -6,6 +6,14 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Revisión de favoritos inmediata
+- `revisarAvisosAhora()`: encola el mismo `AvisosFavoritosWorker` como
+  trabajo único con red (`OneTimeWorkRequest`, KEEP para no duplicar).
+- Se dispara al abrir la app (onCreate), al volver del segundo plano
+  (ON_RESUME en PantallaEventos) y justo después de vincular la cuenta.
+- No repite avisos: los ids ya notificados siguen en SharedPreferences.
+- El ciclo periódico de 6 h se mantiene como respaldo.
+
 ### Arreglo — canal de notificaciones apagado
 - `canalNotificacionesApagado()` en Avisos.kt detecta si la app puede
   notificar pero un canal nuestro ("Avisos de eventos" o "Calificar

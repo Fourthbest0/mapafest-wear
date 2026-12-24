@@ -190,6 +190,10 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                                     val vinculacion = withContext(Dispatchers.IO) { canjearCodigo(codigo) }
                                     guardarVinculacion(context, vinculacion)
                                     limpiarSesionExpirada(context)
+                                    // Revisa favoritos ya: si el usuario
+                                    // marcó algo "para mañana", el aviso
+                                    // puede salir en esta misma sesión.
+                                    revisarAvisosAhora(context)
                                     nombre = vinculacion.nombre
                                     codigo = ""
                                 } catch (e: CodigoRechazadoException) {

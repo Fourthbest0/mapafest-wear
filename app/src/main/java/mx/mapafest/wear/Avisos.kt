@@ -10,7 +10,9 @@ import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -30,6 +32,7 @@ private const val URL_RESENAS_MIAS = "https://mapafest-backend.onrender.com/api/
 private const val CANAL_AVISOS = "avisos_eventos"
 private const val CANAL_CALIFICAR = "calificar_eventos"
 private const val TRABAJO_AVISOS = "avisos_favoritos"
+private const val TRABAJO_AVISOS_AHORA = "avisos_favoritos_ahora"
 private const val HORAS_ENTRE_AVISO_E_INICIO = 24L
 private const val HORAS_MAXIMAS_PARA_AVISAR = 48L
 private const val INTERVALO_TRABAJO_HORAS = 6L
@@ -65,6 +68,21 @@ fun programarAvisos(context: Context) {
     ).setConstraints(restricciones).build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(
         TRABAJO_AVISOS, ExistingPeriodicWorkPolicy.KEEP, trabajo
+    )
+}
+
+// Corre el mismo worker una sola vez, ya (al abrir/volver a la app o
+// tras vincular), sin esperar al ciclo de 6 h. KEEP evita encolar otro
+// si ya hay uno corriendo; los ids en prefs impiden repetir avisos.
+fun revisarAvisosAhora(context: Context) {
+    val restricciones = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+    val trabajo = OneTimeWorkRequestBuilder<AvisosFavoritosWorker>()
+        .setConstraints(restricciones)
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork(
+        TRABAJO_AVISOS_AHORA, ExistingWorkPolicy.KEEP, trabajo
     )
 }
 
