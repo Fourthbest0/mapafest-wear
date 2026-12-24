@@ -212,6 +212,17 @@ private fun tienePermisoNotificaciones(context: Context): Boolean =
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
 
+// Si la app puede notificar pero el usuario apagó uno de nuestros
+// canales en los ajustes del sistema, devuelve el id de ese canal.
+// Si el canal todavía no existe (nunca se ha enviado un aviso) o está
+// activo, devuelve null.
+fun canalNotificacionesApagado(context: Context): String? {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return listOf(CANAL_AVISOS, CANAL_CALIFICAR).firstOrNull { id ->
+        manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE
+    }
+}
+
 private fun crearCanal(manager: NotificationManager, id: String, nombre: String, descripcion: String) {
     manager.createNotificationChannel(
         NotificationChannel(id, nombre, NotificationManager.IMPORTANCE_DEFAULT).apply {

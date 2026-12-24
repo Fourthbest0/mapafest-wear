@@ -6,6 +6,20 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Arreglo — canal de notificaciones apagado
+- `canalNotificacionesApagado()` en Avisos.kt detecta si la app puede
+  notificar pero un canal nuestro ("Avisos de eventos" o "Calificar
+  eventos") está en IMPORTANCE_NONE en los ajustes del sistema.
+- Cuenta ahora muestra "Avisos desactivados" también en ese caso, y
+  "Activar avisos" abre los ajustes de ese canal
+  (ACTION_CHANNEL_NOTIFICATION_SETTINGS), con fallbacks a ajustes de
+  notificaciones de la app y a la ficha general.
+
+### Web — sesión expirada (repo mapafest-frontend)
+- Rama `fix/sesion-expirada-jwt`: AuthContext.jsx revisa el `exp` del
+  JWT al restaurar localStorage y borra la sesión si ya venció, en vez
+  de mantenerla hasta el primer 401. `npm run build` OK.
+
 ### Arreglos (feedback)
 - "Activar avisos": si el permiso ya se negó de forma permanente o las
   notificaciones se apagaron en Ajustes, el botón abre los ajustes de

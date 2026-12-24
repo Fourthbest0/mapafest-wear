@@ -64,19 +64,56 @@ fun PantallaCuenta(onVolver: () -> Unit) {
 
     BackHandler(onBack = onVolver)
 
-    // areNotificationsEnabled cubre los dos casos: permiso negado
-    // (Android 13+) y notificaciones apagadas en los ajustes del reloj.
-    val avisosActivos = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    // areNotificationsEnabled cubre permiso negado (Android 13+) y
+    // notificaciones apagadas en ajustes; canalNotificacionesApagado
+    // cubre el caso de canal específico apagado (la app "puede"
+    // notificar pero este canal no).
+    val avisosActivos = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        canalNotificacionesApagado(context) == null
     // permisoEstado se lee para que la pantalla se actualice al responder.
     val refrescoPermiso = permisoEstado
     // Y también al volver a la app: si el usuario tocó los avisos en
     // Ajustes, el aviso "Avisos desactivados" desaparece solo.
     RecargarAlVolver { permisoEstado++ }
 
-    // Vuelve a pedir el permiso si aún se puede mostrar el diálogo;
-    // si ya se negó dos veces o se apagó en Ajustes, abre los ajustes
-    // de notificaciones de la app (el diálogo del sistema no vuelve).
+    // Abre los ajustes de notificaciones: primero intenta el del canal
+    // exacto, luego el de notificaciones de la app y al final la ficha
+    // general, porque no todos los WearOS tienen todas las pantallas.
+    fun abrirAjustesNotificaciones(canalId: String?) {
+        val intents = buildList {
+            if (canalId != null) {
+                add(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, canalId)
+                )
+            }
+            add(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            )
+            add(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        }
+        for (intent in intents) {
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+    }
+
+    // Decide qué hacer al tocar "Activar avisos":
+    // 1. Canal apagado → ajustes de ese canal.
+    // 2. Permiso aún pedible → diálogo del sistema.
+    // 3. Ya denegado o apagado en Ajustes → ajustes de la app.
     fun activarAvisos() {
+        val canalApagado = canalNotificacionesApagado(context)
+        if (canalApagado != null) {
+            abrirAjustesNotificaciones(canalApagado)
+            return
+        }
         val actividad = context as? android.app.Activity
         val puedePedirDeNuevo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -88,18 +125,7 @@ fun PantallaCuenta(onVolver: () -> Unit) {
         if (puedePedirDeNuevo) {
             launcherPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            val ajustes = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            runCatching { context.startActivity(ajustes) }.onFailure {
-                // Algunos WearOS no tienen esa pantalla: cae a la ficha
-                // general de la app en ajustes.
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                )
-            }
+            abrirAjustesNotificaciones(null)
         }
     }
 
