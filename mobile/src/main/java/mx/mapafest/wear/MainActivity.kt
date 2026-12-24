@@ -485,6 +485,32 @@ fun PantallaDetalle(
     onFavorito: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mostrarReporte by remember { mutableStateOf(false) }
+    var motivo by remember { mutableStateOf("") }
+    var comentario by remember { mutableStateOf("") }
+    var enviandoReporte by remember { mutableStateOf(false) }
+    var reporteOk by remember { mutableStateOf(false) }
+    var reporteError by remember { mutableStateOf<String?>(null) }
+
+    fun enviarReporte() {
+        scope.launch {
+            enviandoReporte = true
+            reporteError = null
+            try {
+                withContext(Dispatchers.IO) {
+                    reportarEvento(context, evento, motivo, comentario)
+                }
+                reporteOk = true
+                mostrarReporte = false
+            } catch (e: IOException) {
+                reporteError = "No se pudo enviar el reporte"
+            } finally {
+                enviandoReporte = false
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -542,6 +568,51 @@ fun PantallaDetalle(
                 ) {
                     Text("Comprar boletos", color = Colores.Fondo, fontSize = 13.sp)
                 }
+            }
+        }
+        if (reporteOk) {
+            Text(
+                "Reporte enviado. Gracias.",
+                color = Colores.Ambar,
+                fontSize = 13.sp,
+            )
+        }
+        TextButton(onClick = { mostrarReporte = !mostrarReporte }) {
+            Text(
+                if (mostrarReporte) "Cancelar reporte" else "Reportar evento",
+                color = Colores.Texto.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+            )
+        }
+        if (mostrarReporte) {
+            OutlinedTextField(
+                value = motivo,
+                onValueChange = { motivo = it.take(100) },
+                label = { Text("Motivo") },
+                placeholder = { Text("Ej. fecha incorrecta, ya no existe…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = comentario,
+                onValueChange = { comentario = it.take(500) },
+                label = { Text("Comentario (opcional)") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (enviandoReporte) {
+                CircularProgressIndicator()
+            } else {
+                Button(
+                    onClick = { enviarReporte() },
+                    enabled = motivo.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Colores.Ambar),
+                ) {
+                    Text("Enviar reporte", color = Colores.Fondo)
+                }
+            }
+            reporteError?.let {
+                Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp)
             }
         }
         evento.latitud?.let { lat ->

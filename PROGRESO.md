@@ -38,11 +38,46 @@ dos.
   filtro "Favoritos/Todos" para ver solo los marcados. Sin internet los
   favoritos quedan vacíos y el corazón no cambia (falla en silencio).
 
+### Parte 3 — Reportar evento en Firestore (hecho)
+- Botón "Reportar evento" en el detalle: motivo (obligatorio, máx 100)
+  + comentario (opcional, máx 500) → `FirebaseFirestore.collection(
+  "reportes").add()` con evento_id, evento_nombre, motivo, comentario
+  y `creado_en` = serverTimestamp.
+- Dependencias: firebase-bom 33.7.0 + firebase-firestore +
+  kotlinx-coroutines-play-services (para `.await()`). Plugin
+  google-services 4.4.2 en la raíz y aplicado en :mobile SOLO si existe
+  `mobile/google-services.json` → el proyecto compila sin el archivo.
+- `mobile/google-services.json` está en .gitignore (nunca se sube).
+- Sin el json, `reportarEvento` lanza IOException("Firebase no está
+  configurado") y la UI muestra "No se pudo enviar el reporte".
+- Reglas de Firestore propuestas (pegar en Consola → Firestore →
+  Rules → Publish, o `firebase deploy --only firestore:rules`):
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reportes/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+          ['evento_id','evento_nombre','motivo','comentario','creado_en'])
+        && request.resource.data.evento_id is int
+        && request.resource.data.motivo is string
+        && request.resource.data.motivo.size() > 0
+        && request.resource.data.motivo.size() <= 100
+        && request.resource.data.comentario is string
+        && request.resource.data.comentario.size() <= 500;
+      allow read, update, delete: if false;
+    }
+  }
+}
+```
+
 ### Falta (mobile)
-- Parte 3: "Reportar evento" → Firestore colección "reportes"
-  (google-services.json irá en mobile/, no se sube a git).
+- Poner `mobile/google-services.json` (app Android en Firebase Console)
+  y publicar las reglas de arriba.
 - Parte 4: Data Layer en los dos sentidos ("Ver en el reloj" y
   "Comentar en el cel" tras calificar).
+- Parte 5: mapa (esperar indicación del cliente).
 
 ## Hecho (rama avisos → ya mergeada en main)
 

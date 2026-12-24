@@ -1,6 +1,8 @@
 .gradle/
 build/
 local.properties
+# Credenciales de Firebase del módulo móvil: nunca subirlas.
+mobile/google-services.json
 .idea/
 *.iml
 .DS_Store
