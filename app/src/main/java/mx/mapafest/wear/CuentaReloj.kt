@@ -55,6 +55,11 @@ fun guardarVinculacion(context: Context, vinculacion: Vinculacion) {
         .apply()
 }
 
+// Token del reloj para llamar a la API (solo favoritos y reseñas).
+// Null si el reloj no está vinculado.
+fun tokenVinculado(context: Context): String? =
+    preferencias(context).getString("token", null)
+
 // Nombre de la cuenta vinculada, o null si el reloj no está vinculado.
 fun nombreVinculado(context: Context): String? {
     val prefs = preferencias(context)
@@ -63,4 +68,19 @@ fun nombreVinculado(context: Context): String? {
 
 fun desvincular(context: Context) {
     preferencias(context).edit().clear().apply()
+}
+
+// Cuando el servidor responde 401 el token de 30 días ya no sirve.
+// Se desvincula y se deja una marca para que la app pida vincular
+// otra vez con un mensaje claro.
+fun marcarSesionExpirada(context: Context) {
+    desvincular(context) // clear() borra todo, incluida la marca
+    preferencias(context).edit().putBoolean("sesion_expirada", true).apply()
+}
+
+fun sesionExpirada(context: Context): Boolean =
+    preferencias(context).getBoolean("sesion_expirada", false)
+
+fun limpiarSesionExpirada(context: Context) {
+    preferencias(context).edit().remove("sesion_expirada").apply()
 }

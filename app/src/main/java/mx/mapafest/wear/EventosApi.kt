@@ -1,5 +1,6 @@
 package mx.mapafest.wear
 
+import android.content.Context
 import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -11,9 +12,9 @@ import java.util.Locale
 
 private const val URL_RELOJ = "https://mapafest-backend.onrender.com/api/eventos/reloj"
 
-// Colores por categoría, en formato ARGB.
-const val COLOR_PAGADO = 0xFFFF00FF.toInt()   // magenta
-const val COLOR_GRATUITO = 0xFF00FFFF.toInt() // cian
+// Colores por categoría, en formato ARGB (paleta de la web MapaFest).
+const val COLOR_PAGADO = 0xFFFF3D7F.toInt()   // magenta de paga
+const val COLOR_GRATUITO = 0xFF23D9D9.toInt() // cian gratis
 
 private val FORMATO_FECHA = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 
@@ -56,5 +57,46 @@ fun obtenerEventos(): List<Evento> {
         }
     } finally {
         conexion.disconnect()
+    }
+}
+
+// Últimos eventos descargados, para mostrarlos cuando no hay internet.
+// Se guardan como JSON en SharedPreferences.
+private const val PREFS_CACHE = "cache_eventos"
+
+fun guardarEventosEnCache(context: Context, eventos: List<Evento>) {
+    val arreglo = JSONArray()
+    eventos.forEach { evento ->
+        arreglo.put(
+            org.json.JSONObject()
+                .put("id", evento.id)
+                .put("nombre", evento.nombre)
+                .put("fecha_inicio", evento.fechaInicio.toString())
+                .put("categoria", evento.categoria)
+        )
+    }
+    context.getSharedPreferences(PREFS_CACHE, Context.MODE_PRIVATE).edit()
+        .putString("eventos", arreglo.toString())
+        .apply()
+}
+
+// Eventos guardados la última vez que hubo conexión, o null si nunca
+// se pudo descargar la lista.
+fun eventosEnCache(context: Context): List<Evento>? {
+    val texto = context.getSharedPreferences(PREFS_CACHE, Context.MODE_PRIVATE)
+        .getString("eventos", null) ?: return null
+    return try {
+        val arreglo = JSONArray(texto)
+        List(arreglo.length()) { i ->
+            val json = arreglo.getJSONObject(i)
+            Evento(
+                id = json.getInt("id"),
+                nombre = json.getString("nombre"),
+                fechaInicio = Instant.parse(json.getString("fecha_inicio")),
+                categoria = json.getString("categoria"),
+            )
+        }
+    } catch (e: Exception) {
+        null
     }
 }
