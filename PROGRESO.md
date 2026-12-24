@@ -6,6 +6,15 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Logging de diagnóstico en el worker
+- `Log.d` con tag `Avisos` en `AvisosFavoritosWorker`: avisa si salió
+  por falta de token o por notificaciones/canal apagados (con cuántos
+  favoritos llegaron), cuántos favoritos recibió, y por cada uno su
+  nombre, horas que faltan y si se avisó, ya estaba avisado o quedó
+  fuera de la ventana. Sin imprimir el token.
+- Sirve para depurar en Logcat por qué un aviso no llega aunque el
+  worker devuelva SUCCESS.
+
 ### Bug: Worker FAILURE por fecha_fin null
 - Causa: `json.optString("fecha_fin")` sobre un null de JSON devuelve
   el texto "null" y `Instant.parse("null")` lanzaba excepción →

@@ -38,6 +38,7 @@ private const val HORAS_ENTRE_AVISO_E_INICIO = 24L // solo para reseñas
 private const val HORAS_MAXIMAS_PARA_AVISAR = 48L
 private const val INTERVALO_TRABAJO_HORAS = 6L
 private const val TAG = "AvisosFavoritosWorker"
+private const val TAG_AVISOS = "Avisos"
 private val FORMATO_FECHA_AVISO =
     DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 
@@ -128,7 +129,11 @@ class AvisosFavoritosWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val token = tokenVinculado(applicationContext) ?: return Result.success()
+        val token = tokenVinculado(applicationContext)
+        if (token == null) {
+            Log.d(TAG_AVISOS, "Sin token: no hay favoritos que revisar")
+            return Result.success()
+        }
         val favoritos = try {
             obtenerFavoritos(token)
         } catch (e: TokenExpiradoException) {
@@ -148,15 +153,39 @@ class AvisosFavoritosWorker(
         // reactive los avisos el evento se notifica en el siguiente ciclo.
         val puedeNotificar = tienePermisoNotificaciones(applicationContext) &&
             canalNotificacionesApagado(applicationContext) == null
-        if (!puedeNotificar) return Result.success()
+        if (!puedeNotificar) {
+            Log.d(
+                TAG_AVISOS,
+                "Notificaciones o canal apagados: ${favoritos.size} favoritos recibidos, no se marca nada"
+            )
+            return Result.success()
+        }
 
         val ahora = Instant.now()
+        Log.d(TAG_AVISOS, "Favoritos recibidos: ${favoritos.size}")
 
         // --- Aviso previo al evento ---
         val avisados = avisosYaEnviados(applicationContext)
         for (evento in favoritos) {
-            if (debeAvisar(evento.fechaInicio, ahora) && avisados.add(evento.id)) {
-                avisar(applicationContext, evento.id, evento.nombre, evento.fechaInicio)
+            // Horas que faltan para que empiece (negativo si ya empezó).
+            val horas = Duration.between(ahora, evento.fechaInicio).toHours()
+            when {
+                evento.id in avisados -> Log.d(
+                    TAG_AVISOS,
+                    "Evento ${evento.id} (${evento.nombre}): ya estaba avisado, faltan ${horas}h"
+                )
+                debeAvisar(evento.fechaInicio, ahora) -> {
+                    avisar(applicationContext, evento.id, evento.nombre, evento.fechaInicio)
+                    avisados.add(evento.id)
+                    Log.d(
+                        TAG_AVISOS,
+                        "Evento ${evento.id} (${evento.nombre}): avisado, faltan ${horas}h"
+                    )
+                }
+                else -> Log.d(
+                    TAG_AVISOS,
+                    "Evento ${evento.id} (${evento.nombre}): fuera de ventana, faltan ${horas}h"
+                )
             }
         }
         guardarAvisosEnviados(applicationContext, avisados)
