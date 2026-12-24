@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +54,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+// Tema oscuro con la paleta MapaFest para que campos y textos de
+// Material3 (login, botones) se vean sobre el fondo #14121F.
+private fun esquemaOscuro() = darkColorScheme(
+    primary = Colores.Ambar,
+    onPrimary = Colores.Fondo,
+    background = Colores.Fondo,
+    onBackground = Colores.Texto,
+    surface = Colores.Fondo,
+    onSurface = Colores.Texto,
+    surfaceVariant = Colores.Fondo,
+    onSurfaceVariant = Colores.Texto.copy(alpha = 0.7f),
+    outline = Colores.Texto.copy(alpha = 0.4f),
+)
+
 // Los tres estados posibles de la lista de eventos.
 sealed interface Estado {
     data object Cargando : Estado
@@ -66,8 +82,12 @@ class MainActivity : ComponentActivity() {
         var sesion by mutableStateOf(sesionGuardada(this))
         var avisoExpirada by mutableStateOf(false)
         setContent {
-            MaterialTheme {
-                Box(Modifier.fillMaxSize().background(Colores.Fondo)) {
+            // Tema oscuro con la paleta MapaFest: sin esto los textos y
+            // campos del login salían con colores de tema claro.
+            MaterialTheme(colorScheme = esquemaOscuro()) {
+                // safeDrawingPadding evita que el título se empate con
+                // la barra de estado en todas las pantallas.
+                Box(Modifier.fillMaxSize().background(Colores.Fondo).safeDrawingPadding()) {
                     val actual = sesion
                     if (actual == null) {
                         PantallaLogin(
