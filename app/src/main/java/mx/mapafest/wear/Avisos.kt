@@ -111,6 +111,13 @@ class AvisosFavoritosWorker(
             return Result.failure()
         }
 
+        // Si las notificaciones o el canal están apagados, avisar() no
+        // mostraría nada: mejor no gastar los ids, así cuando el usuario
+        // reactive los avisos el evento se notifica en el siguiente ciclo.
+        val puedeNotificar = tienePermisoNotificaciones(applicationContext) &&
+            canalNotificacionesApagado(applicationContext) == null
+        if (!puedeNotificar) return Result.success()
+
         val ahora = Instant.now()
 
         // --- Aviso previo al evento ---

@@ -6,6 +6,11 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### No gastar avisos si no se pueden mostrar
+- Si el permiso o el canal están apagados cuando corre el worker, no se
+  marcan los ids como avisos: al reactivar notificaciones el evento se
+  notifica en el siguiente ciclo en vez de perderse.
+
 ### Aviso más amplio + texto correcto
 - `debeAvisar` ahora cubre "aún no empieza y faltan <48 h" (antes
   exigía 24–48 h). Comparación por instante, no por horas truncadas,
