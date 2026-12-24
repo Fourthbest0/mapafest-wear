@@ -6,6 +6,19 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Dos avisos por favorito (48 h y 24 h)
+- `debeAvisar` → `etapaAviso()`: devuelve 48 (faltan 24–48 h), 24
+  (faltan <24 h) o null. Cada etapa notifica una vez por evento.
+- Si el primer avistamiento ya es <24 h, solo sale el aviso de etapa
+  24 (un solo aviso).
+- Deduplicación por clave `"id|fechaMillis|etapa"` en prefs; si cambia
+  `fecha_inicio` del evento, las claves viejas se limpian y el evento
+  cuenta como nuevo (vuelve a avisar en ambas etapas).
+- Texto de la notificación: nombre + "Empieza <fecha> (faltan ~X h)".
+- Pruebas migradas a etapaAviso con límites exactos; 11/11 en verde.
+- Ojo: la deduplicación vieja (ids sueltos) se ignora; un evento ya
+  avisado puede repetir una vez tras actualizar la app.
+
 ### Logging de diagnóstico en el worker
 - `Log.d` con tag `Avisos` en `AvisosFavoritosWorker`: avisa si salió
   por falta de token o por notificaciones/canal apagados (con cuántos

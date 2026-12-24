@@ -42,19 +42,26 @@ private const val TAG_AVISOS = "Avisos"
 private val FORMATO_FECHA_AVISO =
     DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 
-// Decisión pura: ¿hay que avisar de este evento ahora?
-// Sí cuando el evento aún no empieza y falta menos de 48 horas: cubre
-// tanto "mañana" como "hoy". Si ya empezó o está lejos, no se avisa.
-fun debeAvisar(fechaInicio: Instant, ahora: Instant): Boolean {
+// Decisión pura: ¿en qué etapa de aviso está este evento?
+// Devuelve 48 si faltan entre 24 y 48 h, 24 si faltan menos de 24 h
+// (el evento aún no empieza), o null si ya empezó o falta demasiado.
+// Así cada favorito puede avisar dos veces: una por etapa.
+fun etapaAviso(fechaInicio: Instant, ahora: Instant): Int? {
     // isBefore en vez de toHours: un evento que ya empezó hace minutos
     // no debe avisar (toHours truncaría a 0 y lo marcaría como "ahora").
-    if (fechaInicio.isBefore(ahora)) return false
-    return Duration.between(ahora, fechaInicio) < Duration.ofHours(HORAS_MAXIMAS_PARA_AVISAR)
+    if (fechaInicio.isBefore(ahora)) return null
+    val falta = Duration.between(ahora, fechaInicio)
+    return when {
+        falta < Duration.ofHours(24) -> 24
+        falta < Duration.ofHours(HORAS_MAXIMAS_PARA_AVISAR) -> 48
+        else -> null
+    }
 }
 
 // Decisión pura: ¿toca pedir calificación de este evento?
 // Sí cuando terminó hace entre 24 y 48 horas (un día después), usando
-// fecha_fin si existe o fecha_inicio si no. Ventana igual que debeAvisar
+// fecha_fin si existe o fecha_inicio si no. Ventana propia (24–48 h
+// después de terminar), distinta de la de avisos previos.
 // para que el worker de 6 h siempre la atrape.
 fun debePedirResena(termino: Instant, ahora: Instant): Boolean {
     val horas = Duration.between(termino, ahora).toHours()
@@ -164,22 +171,29 @@ class AvisosFavoritosWorker(
         val ahora = Instant.now()
         Log.d(TAG_AVISOS, "Favoritos recibidos: ${favoritos.size}")
 
-        // --- Aviso previo al evento ---
+        // --- Avisos previos al evento: hasta dos por favorito ---
+        // Clave = "id|fechaMillis|etapa": si la fecha del evento cambia,
+        // las claves viejas se limpian y el evento cuenta como nuevo.
         val avisados = avisosYaEnviados(applicationContext)
         for (evento in favoritos) {
-            // Horas que faltan para que empiece (negativo si ya empezó).
+            val prefijo = "${evento.id}|"
+            val millis = evento.fechaInicio.toEpochMilli()
+            avisados.removeAll {
+                it.startsWith(prefijo) && !it.startsWith("$prefijo$millis|")
+            }
+            val etapa = etapaAviso(evento.fechaInicio, ahora)
             val horas = Duration.between(ahora, evento.fechaInicio).toHours()
             when {
-                evento.id in avisados -> Log.d(
+                etapa != null && "$prefijo$millis|$etapa" in avisados -> Log.d(
                     TAG_AVISOS,
-                    "Evento ${evento.id} (${evento.nombre}): ya estaba avisado, faltan ${horas}h"
+                    "Evento ${evento.id} (${evento.nombre}): etapa $etapa ya avisada, faltan ${horas}h"
                 )
-                debeAvisar(evento.fechaInicio, ahora) -> {
+                etapa != null -> {
                     avisar(applicationContext, evento.id, evento.nombre, evento.fechaInicio)
-                    avisados.add(evento.id)
+                    avisados.add("$prefijo$millis|$etapa")
                     Log.d(
                         TAG_AVISOS,
-                        "Evento ${evento.id} (${evento.nombre}): avisado, faltan ${horas}h"
+                        "Evento ${evento.id} (${evento.nombre}): avisado etapa $etapa, faltan ${horas}h"
                     )
                 }
                 else -> Log.d(
@@ -268,9 +282,19 @@ private fun guardarIds(context: Context, llave: String, ids: Set<Int>) {
         .apply()
 }
 
-private fun avisosYaEnviados(context: Context) = idsGuardados(context, "ids")
-private fun guardarAvisosEnviados(context: Context, ids: Set<Int>) =
-    guardarIds(context, "ids", ids)
+// Claves "id|fechaMillis|etapa" de avisos ya enviados (hasta 2 por
+// evento). Se guardan como string set; las de fecha vieja se limpian
+// solas en el worker cuando detecta que cambió fecha_inicio.
+private fun avisosYaEnviados(context: Context): MutableSet<String> =
+    context.getSharedPreferences(PREFS_AVISOS, Context.MODE_PRIVATE)
+        .getStringSet("avisos_eventos", emptySet())
+        ?.toMutableSet() ?: mutableSetOf()
+
+private fun guardarAvisosEnviados(context: Context, claves: Set<String>) {
+    context.getSharedPreferences(PREFS_AVISOS, Context.MODE_PRIVATE).edit()
+        .putStringSet("avisos_eventos", claves)
+        .apply()
+}
 
 private fun resenasYaSolicitadas(context: Context) = idsGuardados(context, "resenas")
 private fun guardarResenasSolicitadas(context: Context, ids: Set<Int>) =
@@ -332,12 +356,15 @@ fun avisar(context: Context, idEvento: Int, nombre: String, fechaInicio: Instant
     )
 
     val inicio = fechaInicio.atZone(ZoneId.systemDefault())
+    val falta = Duration.between(Instant.now(), fechaInicio)
+    val textoFalta = if (falta.toHours() < 1) "empieza en menos de 1 h"
+    else "faltan ~${falta.toHours()} h"
     val notificacion = NotificationCompat.Builder(context, CANAL_AVISOS)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(nombre)
-        // La fecha completa evita decir "Mañana" cuando el evento es hoy.
+        // Fecha completa + horas restantes: ya no se asume "Mañana".
         .setContentText(
-            "Empieza ${FORMATO_FECHA_AVISO.format(inicio)} · toca para ver el evento"
+            "Empieza ${FORMATO_FECHA_AVISO.format(inicio)} ($textoFalta) · toca para ver"
         )
         .setContentIntent(pendingIntentApp(context))
         .setAutoCancel(true)

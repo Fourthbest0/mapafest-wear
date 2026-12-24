@@ -13,35 +13,43 @@ class AvisosTest {
 
     private val ahora: Instant = Instant.parse("2027-01-10T12:00:00Z")
 
-    // ---- debeAvisar: aviso cuando falta menos de 48 h y no ha empezado ----
+    // ---- etapaAviso: hasta dos avisos por favorito (48 h y 24 h) ----
 
     @Test
-    fun `aviso valido evento dentro de la ventana`() {
-        // Falta 1.5 días → avisa
-        assertTrue(debeAvisar(ahora.plus(36, ChronoUnit.HOURS), ahora))
-        // Falta 10 h (hoy) → también avisa
-        assertTrue(debeAvisar(ahora.plus(10, ChronoUnit.HOURS), ahora))
+    fun `etapa 48 cuando faltan entre 24 y 48 horas`() {
+        assertEquals(48, etapaAviso(ahora.plus(36, ChronoUnit.HOURS), ahora))
+        assertEquals(48, etapaAviso(ahora.plus(47, ChronoUnit.HOURS), ahora))
     }
 
     @Test
-    fun `aviso limite inferior evento que empieza ahora`() {
-        // Exactamente ahora todavía "no ha empezado" → avisa
-        assertTrue(debeAvisar(ahora, ahora))
+    fun `etapa 24 cuando faltan menos de 24 horas`() {
+        assertEquals(24, etapaAviso(ahora.plus(23, ChronoUnit.HOURS), ahora))
+        assertEquals(24, etapaAviso(ahora.plus(10, ChronoUnit.HOURS), ahora))
+        assertEquals(24, etapaAviso(ahora.plus(1, ChronoUnit.HOURS), ahora))
     }
 
     @Test
-    fun `aviso limite superior 48 horas no avisa`() {
-        // 48 h o más ya es "muy lejos"
-        assertFalse(debeAvisar(ahora.plus(48, ChronoUnit.HOURS), ahora))
-        assertFalse(debeAvisar(ahora.plus(72, ChronoUnit.HOURS), ahora))
+    fun `etapa 24 si el evento empieza justo ahora`() {
+        // "Aún no empieza" incluye el instante exacto de inicio
+        assertEquals(24, etapaAviso(ahora, ahora))
     }
 
     @Test
-    fun `aviso invalido evento ya empezo`() {
-        // Ya empezó (aunque sea hace un minuto): no se avisa
-        assertFalse(debeAvisar(ahora.minus(1, ChronoUnit.MINUTES), ahora))
-        assertFalse(debeAvisar(ahora.minus(1, ChronoUnit.HOURS), ahora))
-        assertFalse(debeAvisar(ahora.minus(30, ChronoUnit.DAYS), ahora))
+    fun `limites exactos de la ventana`() {
+        // Exactamente 24 h todavía es etapa 48 (no es *menos* de 24 h);
+        // exactamente 48 h queda fuera
+        assertEquals(48, etapaAviso(ahora.plus(24, ChronoUnit.HOURS), ahora))
+        assertEquals(24, etapaAviso(ahora.plus(24, ChronoUnit.HOURS).minus(1, ChronoUnit.MINUTES), ahora))
+        assertNull(etapaAviso(ahora.plus(48, ChronoUnit.HOURS), ahora))
+        assertNull(etapaAviso(ahora.plus(72, ChronoUnit.HOURS), ahora))
+    }
+
+    @Test
+    fun `sin etapa si el evento ya empezo`() {
+        // Ya empezó (aunque sea hace un minuto): no hay aviso pendiente
+        assertNull(etapaAviso(ahora.minus(1, ChronoUnit.MINUTES), ahora))
+        assertNull(etapaAviso(ahora.minus(1, ChronoUnit.HOURS), ahora))
+        assertNull(etapaAviso(ahora.minus(30, ChronoUnit.DAYS), ahora))
     }
 
     // ---- debePedirResena: calificación un día después ----
