@@ -6,6 +6,16 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Recarga automática cada 30 s + Tile al día
+- `PantallaEventos` recarga la lista cada 30 s mientras la app está en
+  primer plano (`recordarPrimerPlano()` con ON_RESUME/ON_PAUSE); al irse
+  a segundo plano se cancela y al volver arranca de nuevo. Sin
+  parpadeo: la pantalla solo muestra "Cargando" la primera vez; las
+  recargas actualizan la lista en caliente.
+- Cuando la lista fresca cambia (firma id+fecha), se pide
+  `TileService.requestUpdate` para que el Tile se repinte sin esperar
+  su ciclo de 15 min.
+
 ### No gastar avisos si no se pueden mostrar
 - Si el permiso o el canal están apagados cuando corre el worker, no se
   marcan los ids como avisos: al reactivar notificaciones el evento se

@@ -38,11 +38,13 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.tiles.TileService
 import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.ListHeader
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -110,21 +112,38 @@ fun PantallaEventos(onCuenta: () -> Unit) {
     // Cada vez que cambia "intento" se vuelve a ejecutar la carga
     // (botón Reintentar y también al volver a la app desde ON_RESUME).
     var intento by remember { mutableIntStateOf(0) }
+    val primerPlano = recordarPrimerPlano()
+    // Firma de la última lista fresca: si cambia, se pide actualizar el Tile.
+    var firmaEventos by remember { mutableStateOf("") }
     RecargarAlVolver {
         intento++
         revisarAvisosAhora(context) // y revisar favoritos al volver
     }
 
-    LaunchedEffect(intento) {
-        estado = Estado.Cargando
-        estado = try {
-            val eventos = withContext(Dispatchers.IO) { obtenerEventos() }
-            guardarEventosEnCache(context, eventos)
-            Estado.Listo(eventos)
-        } catch (e: IOException) {
-            // Sin conexión: si hay eventos guardados se muestran con aviso.
-            eventosEnCache(context)?.let { Estado.Listo(it, desdeCache = true) }
-                ?: Estado.SinConexion
+    // Una carga: red → lista nueva + cache; sin red → cache con aviso.
+    // Devuelve el Estado sin tocar la pantalla (así no hay parpadeo).
+    suspend fun cargarEventos(): Estado = try {
+        val eventos = withContext(Dispatchers.IO) { obtenerEventos() }
+        guardarEventosEnCache(context, eventos)
+        val firma = eventos.joinToString { "${it.id}:${it.fechaInicio}" }
+        if (firma != firmaEventos) {
+            firmaEventos = firma
+            // Pide al sistema repintar el Tile sin esperar sus 15 min.
+            TileService.getUpdater(context)
+                .requestUpdate(ProximoEventoTileService::class.java)
+        }
+        Estado.Listo(eventos)
+    } catch (e: IOException) {
+        eventosEnCache(context)?.let { Estado.Listo(it, desdeCache = true) }
+            ?: Estado.SinConexion
+    }
+
+    LaunchedEffect(intento, primerPlano) {
+        // Recarga cada 30 s solo con la app en primer plano: al irse a
+        // segundo plano el efecto se cancela y al volver corre de nuevo.
+        while (primerPlano) {
+            estado = cargarEventos()
+            delay(30_000)
         }
     }
 
@@ -215,6 +234,28 @@ fun RecargarAlVolver(alVolver: () -> Unit) {
         ciclo?.addObserver(observador)
         onDispose { ciclo?.removeObserver(observador) }
     }
+}
+
+// true mientras la app está en primer plano (RESUMED). Sirve para que
+// el refresco automático de 30 s no siga consumiendo red en segundo
+// plano: al pausar se cancela y al volver se reinicia.
+@Composable
+fun recordarPrimerPlano(): Boolean {
+    var activo by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val observador = LifecycleEventObserver { _, evento ->
+            when (evento) {
+                Lifecycle.Event.ON_RESUME -> activo = true
+                Lifecycle.Event.ON_PAUSE -> activo = false
+                else -> {}
+            }
+        }
+        val ciclo = (context as? LifecycleOwner)?.lifecycle
+        ciclo?.addObserver(observador)
+        onDispose { ciclo?.removeObserver(observador) }
+    }
+    return activo
 }
 
 // Contenido centrado con márgenes para que no se corte en pantallas redondas.
