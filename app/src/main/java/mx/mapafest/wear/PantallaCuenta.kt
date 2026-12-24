@@ -76,9 +76,10 @@ fun PantallaCuenta(onVolver: () -> Unit) {
     // Ajustes, el aviso "Avisos desactivados" desaparece solo.
     RecargarAlVolver { permisoEstado++ }
 
-    // Abre los ajustes de notificaciones: primero intenta el del canal
-    // exacto, luego el de notificaciones de la app y al final la ficha
-    // general, porque no todos los WearOS tienen todas las pantallas.
+    // Abre los ajustes del canal exacto si se pudo identificar, y como
+    // destino final la ficha de la app (ACTION_APPLICATION_DETAILS_
+    // SETTINGS). En WearOS el menú general de notificaciones no sirve:
+    // siempre termina en la ficha de MapaFest.
     fun abrirAjustesNotificaciones(canalId: String?) {
         val intents = buildList {
             if (canalId != null) {
@@ -88,10 +89,6 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                         .putExtra(Settings.EXTRA_CHANNEL_ID, canalId)
                 )
             }
-            add(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            )
             add(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -224,6 +221,14 @@ fun PantallaCuenta(onVolver: () -> Unit) {
                 CompactChip(
                     onClick = { activarAvisos() },
                     label = { Text("Activar avisos") },
+                )
+            }
+            item {
+                Text(
+                    "Entra a Notifications y activa todo",
+                    style = MaterialTheme.typography.caption2,
+                    color = Colores.Texto.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
                 )
             }
         }

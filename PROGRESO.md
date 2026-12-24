@@ -14,6 +14,12 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
   "Activar avisos" abre los ajustes de ese canal
   (ACTION_CHANNEL_NOTIFICATION_SETTINGS), con fallbacks a ajustes de
   notificaciones de la app y a la ficha general.
+- Ajuste en emulador: cuando no se puede mostrar el diálogo de permiso,
+  "Activar avisos" abre directo la ficha de la app
+  (ACTION_APPLICATION_DETAILS_SETTINGS), porque
+  ACTION_APP_NOTIFICATION_SETTINGS caía en el menú general
+  "Apps & notifications". Debajo del botón hay texto guía:
+  "Entra a Notifications y activa todo".
 
 ### Web — sesión expirada (repo mapafest-frontend)
 - Rama `fix/sesion-expirada-jwt`: AuthContext.jsx revisa el `exp` del
