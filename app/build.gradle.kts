@@ -48,4 +48,7 @@ dependencies {
 
     // Pruebas unitarias de la lógica pura (tarea 4)
     testImplementation("junit:junit:4.13.2")
+    // org.json real para probar el parseo de favoritos en JVM
+    // (el del android.jar es un stub que no parsea nada)
+    testImplementation("org.json:json:20240303")
 }

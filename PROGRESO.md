@@ -6,6 +6,19 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 ## Hecho
 
+### Bug: Worker FAILURE por fecha_fin null
+- Causa: `json.optString("fecha_fin")` sobre un null de JSON devuelve
+  el texto "null" y `Instant.parse("null")` lanzaba excepción →
+  `Result.failure()` en Logcat.
+- Fix: `parsearFavoritos()` usa `json.isNull("fecha_fin")` y devuelve
+  null real. Revisé el resto de campos que lee la app: son NOT NULL en
+  el backend, sin riesgo equivalente.
+- El worker ahora registra la excepción con `Log.e/Log.w` en vez de
+  tragarla.
+- Pruebas nuevas de parseo (favorito sin/con fecha_fin); se agregó
+  `org.json:json` solo como dependencia de test para que JVM parsee
+  JSON de verdad. 10/10 en verde.
+
 ### Recarga automática cada 30 s + Tile al día
 - `PantallaEventos` recarga la lista cada 30 s mientras la app está en
   primer plano (`recordarPrimerPlano()` con ON_RESUME/ON_PAUSE); al irse

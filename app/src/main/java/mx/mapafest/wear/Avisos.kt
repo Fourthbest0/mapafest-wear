@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -36,6 +37,7 @@ private const val TRABAJO_AVISOS_AHORA = "avisos_favoritos_ahora"
 private const val HORAS_ENTRE_AVISO_E_INICIO = 24L // solo para reseñas
 private const val HORAS_MAXIMAS_PARA_AVISAR = 48L
 private const val INTERVALO_TRABAJO_HORAS = 6L
+private const val TAG = "AvisosFavoritosWorker"
 private val FORMATO_FECHA_AVISO =
     DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("es", "MX"))
 
@@ -90,6 +92,34 @@ fun revisarAvisosAhora(context: Context) {
 // El servidor rechazó el token del reloj (expiró o es inválido).
 class TokenExpiradoException : Exception("Token expirado")
 
+// Evento favorito tal como lo devuelve GET /api/favoritos (e.*).
+// fechaFin es null cuando el evento no tiene fecha de fin — en JSON
+// llega como null, no como cadena vacía.
+internal data class FavoritoApi(
+    val id: Int,
+    val nombre: String,
+    val fechaInicio: Instant,
+    val fechaFin: Instant?,
+)
+
+// Parsea el arreglo de favoritos. internal para poder probarlo en tests.
+internal fun parsearFavoritos(arreglo: JSONArray): List<FavoritoApi> =
+    List(arreglo.length()) { i ->
+        val json = arreglo.getJSONObject(i)
+        FavoritoApi(
+            id = json.getInt("id"),
+            nombre = json.getString("nombre"),
+            fechaInicio = Instant.parse(json.getString("fecha_inicio")),
+            // OJO: optString sobre un null de JSON devuelve el texto "null"
+            // (no ""), y Instant.parse("null") truena. isNull lo detecta.
+            fechaFin = if (json.isNull("fecha_fin")) {
+                null
+            } else {
+                Instant.parse(json.getString("fecha_fin"))
+            },
+        )
+    }
+
 // Revisa favoritos en segundo plano: avisa ~un día antes de que empiecen
 // y pide calificación ~un día después de que terminen (si no hay reseña).
 class AvisosFavoritosWorker(
@@ -106,8 +136,10 @@ class AvisosFavoritosWorker(
             marcarSesionExpirada(applicationContext)
             return Result.success()
         } catch (e: IOException) {
+            Log.w(TAG, "Sin conexión o servidor no responde", e)
             return Result.retry() // sin red o servidor dormido: reintenta luego
         } catch (e: Exception) {
+            Log.e(TAG, "Fallo al revisar favoritos", e)
             return Result.failure()
         }
 
@@ -133,6 +165,7 @@ class AvisosFavoritosWorker(
         val yaResenados = try {
             obtenerResenasMias(token)
         } catch (e: Exception) {
+            Log.w(TAG, "No se pudieron leer las reseñas", e)
             emptySet() // si falla esta consulta no bloquea los avisos
         }
         val resenasAvisadas = resenasYaSolicitadas(applicationContext)
@@ -150,30 +183,13 @@ class AvisosFavoritosWorker(
         return Result.success()
     }
 
-    private data class Favorito(
-        val id: Int,
-        val nombre: String,
-        val fechaInicio: Instant,
-        val fechaFin: Instant?,
-    )
-
     // GET /api/favoritos devuelve e.* de cada evento: id, nombre,
     // fecha_inicio, fecha_fin, categoria (ISO 8601 en UTC).
-    private fun obtenerFavoritos(token: String): List<Favorito> {
+    private fun obtenerFavoritos(token: String): List<FavoritoApi> {
         val conexion = abrirConexionAutenticada(URL_FAVORITOS, token)
         try {
             val texto = conexion.inputStream.bufferedReader().use { it.readText() }
-            val arreglo = JSONArray(texto)
-            return List(arreglo.length()) { i ->
-                val json = arreglo.getJSONObject(i)
-                Favorito(
-                    id = json.getInt("id"),
-                    nombre = json.getString("nombre"),
-                    fechaInicio = Instant.parse(json.getString("fecha_inicio")),
-                    fechaFin = json.optString("fecha_fin").takeIf { it.isNotEmpty() }
-                        ?.let { Instant.parse(it) },
-                )
-            }
+            return parsearFavoritos(JSONArray(texto))
         } finally {
             conexion.disconnect()
         }

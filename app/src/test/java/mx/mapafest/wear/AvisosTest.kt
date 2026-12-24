@@ -1,6 +1,9 @@
 package mx.mapafest.wear
 
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -67,5 +70,33 @@ class AvisosTest {
         assertFalse(debePedirResena(ahora, ahora))
         // Terminó hace menos de 24 h → todavía es pronto para pedir reseña
         assertFalse(debePedirResena(ahora.minus(10, ChronoUnit.HOURS), ahora))
+    }
+
+    // ---- parsearFavoritos: lectura del JSON de /api/favoritos ----
+
+    @Test
+    fun `favorito sin fecha_fin parsea null sin tronar`() {
+        // Bug real: optString sobre null devolvía "null" y
+        // Instant.parse("null") lanzaba excepción → Worker FAILURE.
+        val arreglo = JSONArray(
+            """[{"id":7,"nombre":"Noche de Sonido",
+                "fecha_inicio":"2027-01-11T20:00:00Z","fecha_fin":null}]"""
+        )
+        val favorito = parsearFavoritos(arreglo).single()
+        assertEquals(7, favorito.id)
+        assertEquals("Noche de Sonido", favorito.nombre)
+        assertEquals(Instant.parse("2027-01-11T20:00:00Z"), favorito.fechaInicio)
+        assertNull(favorito.fechaFin)
+    }
+
+    @Test
+    fun `favorito con fecha_fin la parsea`() {
+        val arreglo = JSONArray(
+            """[{"id":8,"nombre":"Festival",
+                "fecha_inicio":"2027-01-11T20:00:00Z",
+                "fecha_fin":"2027-01-12T02:00:00Z"}]"""
+        )
+        val favorito = parsearFavoritos(arreglo).single()
+        assertEquals(Instant.parse("2027-01-12T02:00:00Z"), favorito.fechaFin)
     }
 }
