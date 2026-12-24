@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "mapafest-wear"
 include(":app")
+include(":mobile")

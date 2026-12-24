@@ -1,10 +1,36 @@
 # Progreso — MapaFest Wear
 
-Rama de trabajo: `avisos` (no mezclar con `main`).
+Rama de trabajo: `movil` (app de teléfono). El reloj quedó en `main`.
 Backend: https://github.com/Fourthbest0/mapafest-backend (publicado en
 https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
-## Hecho
+## Módulo :mobile (rama movil)
+
+App Android de teléfono (Kotlin + Compose Material3) en `mobile/`,
+mismo `applicationId` (mx.mapafest.wear) que el reloj para que Android
+las trate como la misma app y Data Layer las empareje. Sin login, sin
+mapa, sin favoritos. Firma: ambas usan la firma debug por defecto en
+compilaciones de desarrollo (mismo keystore de depuración de la
+máquina); para release hay que configurar el mismo keystore en las
+dos.
+
+### Parte 1 — Lista y detalle de eventos (hecho)
+- `GET /api/eventos` (público), filtra aprobados futuros y ordena.
+- Tarjetas con colores de la web (#14121F fondo, #F5F1E8 texto,
+  #FF3D7F de paga, #23D9D9 gratis, #FFB238 acentos); tap → detalle con
+  fecha, descripción, link de compra (abre navegador) y ubicación.
+- Sin internet: últimos eventos guardados en SharedPreferences como
+  JSON crudo + aviso ámbar "Sin conexión · mostrando eventos guardados".
+- Campos null del backend se leen con isNull/opt (mismo bug de
+  fecha_fin corregido en el reloj, evitado aquí desde el inicio).
+
+### Falta (mobile)
+- Parte 2: "Reportar evento" → Firestore colección "reportes"
+  (google-services.json irá en mobile/, no se sube a git).
+- Parte 3: "Ver en el reloj" → Data Layer MessageClient + confirmación
+  en el reloj; avisar si no hay reloj conectado.
+
+## Hecho (rama avisos → ya mergeada en main)
 
 ### Dos avisos por favorito (48 h y 24 h)
 - `debeAvisar` → `etapaAviso()`: devuelve 48 (faltan 24–48 h), 24
