@@ -1,26 +1,42 @@
 package mx.mapafest.wear
 
+import android.util.Log
+import android.widget.Toast
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.WearableListenerService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+private const val TAG = "SesionWearable"
 
 // Recibe órdenes del celular por Data Layer:
-//   "/sesion"      → DataMap {token, nombre}: guarda la sesión del
-//                    usuario (sirve para /api/favoritos y /api/resenas,
-//                    igual que el token del código de respaldo).
+//   "/vincular"    → DataMap {codigo}: el celular pidió un código con
+//                    la sesión del usuario (POST /api/auth/reloj/codigo,
+//                    válido 5 min) y aquí se canjea con el flujo actual
+//                    para obtener el token del reloj de 30 días.
 //   "/desvincular" → borra la sesión y cancela los avisos.
-// Los DataItems se sincronizan solos cuando el reloj reconecta, así que
-// una orden enviada con el reloj apagado se aplica al volver.
+// Los DataItems se sincronizan solos cuando el reloj reconecta, pero si
+// el código tardó más de 5 min en llegar, el canje falla y hay que
+// generar uno nuevo desde el cel.
 class SesionWearableService : WearableListenerService() {
+
+    // El canje es una llamada HTTP bloqueante: corre en IO. El scope no
+    // depende del ciclo de vida del servicio para no morir a la mitad.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onDataChanged(events: DataEventBuffer) {
         events.use { buffer ->
             for (evento in buffer) {
                 if (evento.type != DataEvent.TYPE_CHANGED) continue
                 when (evento.dataItem.uri.path) {
-                    "/sesion" -> recibirSesion(evento.dataItem)
+                    "/vincular" -> recibirCodigo(evento.dataItem)
                     "/desvincular" -> {
                         desvincular(this)
                         cancelarAvisos(this)
@@ -30,11 +46,32 @@ class SesionWearableService : WearableListenerService() {
         }
     }
 
-    private fun recibirSesion(item: DataItem) {
+    private fun recibirCodigo(item: DataItem) {
         val datos = DataMap.fromByteArray(item.data ?: return) ?: return
-        val token = datos.getString("token") ?: return
-        guardarVinculacion(this, Vinculacion(token, datos.getString("nombre") ?: ""))
-        limpiarSesionExpirada(this)
-        programarAvisos(this)
+        val codigo = datos.getString("codigo") ?: return
+        // canjearCodigo es bloqueante (HttpURLConnection): va fuera
+        // del hilo principal.
+        scope.launch {
+            try {
+                val vinculacion = canjearCodigo(codigo)
+                guardarVinculacion(this@SesionWearableService, vinculacion)
+                limpiarSesionExpirada(this@SesionWearableService)
+                programarAvisos(this@SesionWearableService)
+                revisarAvisosAhora(this@SesionWearableService)
+                avisar("Reloj vinculado: ${vinculacion.nombre}")
+            } catch (e: CodigoRechazadoException) {
+                Log.w(TAG, "Código rechazado por el backend")
+                avisar("No se pudo vincular: ${e.message}. Genera un código nuevo en el cel.")
+            } catch (e: IOException) {
+                Log.w(TAG, "Sin conexión para canjear el código", e)
+                avisar("Sin conexión. Si el código sigue vigente, vincula otra vez desde el cel.")
+            }
+        }
+    }
+
+    private suspend fun avisar(texto: String) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(this@SesionWearableService, texto, Toast.LENGTH_LONG).show()
+        }
     }
 }

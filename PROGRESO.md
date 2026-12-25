@@ -77,24 +77,30 @@ service cloud.firestore {
   "Salir" de la lista se quitó; el cierre de sesión vive en Mi cuenta).
 - `PantallaCuenta.kt`: nombre, "Sesión iniciada", "Vincular mi reloj",
   "Desvincular reloj" y "Cerrar sesión".
-- `DataLayer.kt`: `enviarSesionAlReloj()` manda DataMap {token, nombre}
-  por `DataClient.putDataItem` a la ruta "/sesion";
-  `desvincularReloj()` manda "/desvincular". `hayRelojConectado()` usa
-  `NodeClient.connectedNodes` solo para el mensaje ("se aplicará al
-  reconectar"). Los DataItems se sincronizan solos al reconectar, así
-  que una orden con el reloj apagado se aplica después.
+- `DataLayer.kt`: `enviarCodigoVinculacion()` manda DataMap {codigo}
+  por `DataClient.putDataItem` a la ruta "/vincular" (el JWT nunca
+  viaja al reloj); `desvincularReloj()` manda "/desvincular".
+  `hayRelojConectado()` usa `NodeClient.connectedNodes` solo para el
+  mensaje ("se aplicará al reconectar"). Los DataItems se sincronizan
+  solos al reconectar.
+- Vinculación por código (sin endpoints nuevos): "Vincular mi reloj"
+  hace `generarCodigoReloj()` → `POST /api/auth/reloj/codigo` con el
+  JWT del usuario (devuelve código de 6 dígitos, válido ~5 min, uno
+  solo activo por usuario) y manda el código por Data Layer. El reloj
+  lo canjea con su `canjearCodigo()` de siempre → token `tipo:"reloj"`
+  de 30 días. Si el reloj no estaba conectado y el código venció, el
+  canje falla y hay que tocar "Vincular" otra vez (genera código nuevo).
 - Reloj: `SesionWearableService` (WearableListenerService, manifest con
-  DATA_CHANGED) recibe "/sesion" → `guardarVinculacion` con el mismo
-  token/nombre que usa el código de 6 dígitos, limpia la marca de sesión
-  expirada y programa avisos; "/desvincular" → `desvincular()` +
-  `cancelarAvisos()` (nuevo en Avisos.kt, cancela el trabajo periódico
-  y el único). El código de respaldo sigue funcionando igual.
-- El JWT del login (~1 h) sirve en /api/favoritos y /api/resenas: el
-  backend solo restringe tokens con `tipo==="reloj"`. Ojo: la sesión
-  que recibe el reloj caduca con el JWT (~1 h); después el reloj marca
-  sesión expirada y toca vincular otra vez (o usar el código, 30 días).
-- Dependencia nueva en ambos módulos: play-services-wearable:19.0.0.
-- Tokens nunca se escriben en logs.
+  DATA_CHANGED) recibe "/vincular" → canjea en corrutina IO (el
+  HttpURLConnection es bloqueante; `goAsync` no existe en la librería
+  v19) → éxito: `guardarVinculacion` + limpia sesión expirada +
+  `programarAvisos` + `revisarAvisosAhora`, Toast "Reloj vinculado";
+  código rechazado/vencido o sin red → Toast pidiendo reintentar.
+  "/desvincular" → `desvincular()` + `cancelarAvisos()` (nuevo en
+  Avisos.kt). El código manual de 6 dígitos sigue funcionando igual.
+- Dependencias nuevas en ambos módulos: play-services-wearable:19.0.0
+  (+ kotlinx-coroutines-android en :app).
+- Tokens y códigos nunca se escriben en logs.
 
 ### Falta (mobile)
 - Poner `mobile/google-services.json` (app Android en Firebase Console)
@@ -274,9 +280,6 @@ service cloud.firestore {
 
 ## Falta
 - Mergear `fix/resenas-solo-despues` del backend y redesplegar
-- Sesión del reloj por Data Layer dura lo que el JWT (~1 h); si se
-  quiere 30 días haría falta un endpoint en el backend que canjee el
-  JWT de usuario por token de reloj (avisar antes de tocar backend).
 
 ## Cómo probarlo
 1. `./gradlew.bat assembleDebug` e instalar en el reloj/emulador Wear.

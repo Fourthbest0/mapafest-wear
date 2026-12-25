@@ -48,6 +48,7 @@ dependencies {
 
     // Data Layer: recibir la sesión que manda el celular
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Pruebas unitarias de la lógica pura (tarea 4)
     testImplementation("junit:junit:4.13.2")

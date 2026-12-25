@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PantallaCuenta(
     sesion: Sesion,
+    onSesionExpirada: () -> Unit,
     onCerrarSesion: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -49,6 +50,8 @@ fun PantallaCuenta(
             try {
                 mensaje = withContext(Dispatchers.IO) { accion(context) }
                 alTerminar?.invoke()
+            } catch (e: TokenExpiradoException) {
+                onSesionExpirada()
             } catch (e: Exception) {
                 mensaje = "No se pudo completar. Intenta de nuevo."
             } finally {
@@ -82,9 +85,16 @@ fun PantallaCuenta(
         } else {
             BotonCuenta("Vincular mi reloj") {
                 correr({ ctx ->
-                    val conectado = enviarSesionAlReloj(ctx, sesion)
-                    if (conectado) "Sesión enviada al reloj"
-                    else "Reloj no detectado; se aplicará al reconectar"
+                    // El JWT nunca viaja al reloj: se pide un código de
+                    // 6 dígitos (válido ~5 min) y el reloj lo canjea por
+                    // su token de 30 días con su flujo actual.
+                    val codigo = generarCodigoReloj(sesion.token)
+                    val conectado = enviarCodigoVinculacion(ctx, codigo)
+                    if (conectado) {
+                        "Código enviado. El reloj lo canjea solo; revisa que aparezca tu nombre en Cuenta."
+                    } else {
+                        "Reloj no detectado. El código vence en ~5 min: si no se aplicó, vuelve a tocar Vincular mi reloj."
+                    }
                 })
             }
             BotonCuenta("Desvincular reloj") {

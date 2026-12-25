@@ -264,6 +264,7 @@ fun PantallaPrincipal(
                 )
                 pestana == "cuenta" -> PantallaCuenta(
                     sesion = sesion,
+                    onSesionExpirada = onSesionExpirada,
                     onCerrarSesion = onSalir,
                 )
                 else -> PantallaEventos(

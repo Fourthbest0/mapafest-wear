@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val URL_LOGIN = "https://mapafest-backend.onrender.com/api/auth/login"
+private const val URL_CODIGO_RELOJ = "https://mapafest-backend.onrender.com/api/auth/reloj/codigo"
 private const val PREFS_SESION = "sesion_movil"
 
 data class Sesion(val token: String, val nombre: String)
@@ -52,6 +53,40 @@ fun iniciarSesion(email: String, password: String): Sesion {
         if (codigo == 401 || codigo == 403) {
             throw CredencialesInvalidasException(mensaje.ifEmpty { "Credenciales inválidas" })
         }
+        throw IOException("El servidor respondió $codigo")
+    } finally {
+        conexion.disconnect()
+    }
+}
+
+// POST /api/auth/reloj/codigo con el JWT del usuario → código de 6
+// dígitos que vence en ~5 minutos (uno solo activo por usuario).
+// El reloj lo canjea por su token de 30 días con su flujo actual.
+// Lanza TokenExpiradoException en 401 e IOException sin conexión.
+// Bloqueante: llamar fuera del hilo principal.
+fun generarCodigoReloj(token: String): String {
+    val conexion = URL(URL_CODIGO_RELOJ).openConnection() as HttpURLConnection
+    conexion.connectTimeout = 15_000
+    conexion.readTimeout = 60_000 // Render puede tardar en despertar
+    conexion.requestMethod = "POST"
+    conexion.doOutput = true
+    conexion.setRequestProperty("Authorization", "Bearer $token")
+    try {
+        conexion.outputStream.use { it.write(ByteArray(0)) }
+        val codigo = conexion.responseCode
+        val cuerpo = if (codigo == HttpURLConnection.HTTP_CREATED ||
+            codigo == HttpURLConnection.HTTP_OK
+        ) {
+            conexion.inputStream.bufferedReader().use { it.readText() }
+        } else {
+            conexion.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        }
+        if (codigo == HttpURLConnection.HTTP_CREATED ||
+            codigo == HttpURLConnection.HTTP_OK
+        ) {
+            return JSONObject(cuerpo).getString("codigo")
+        }
+        if (codigo == HttpURLConnection.HTTP_UNAUTHORIZED) throw TokenExpiradoException()
         throw IOException("El servidor respondió $codigo")
     } finally {
         conexion.disconnect()

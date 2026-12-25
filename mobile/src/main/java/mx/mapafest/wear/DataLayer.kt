@@ -8,12 +8,13 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 // Rutas que escucha SesionWearableService en el reloj.
-private const val RUTA_SESION = "/sesion"
+private const val RUTA_VINCULAR = "/vincular"
 private const val RUTA_DESVINCULAR = "/desvincular"
 
 // Los DataItems quedan guardados en el teléfono y se entregan al reloj
-// cuando vuelva a estar conectado, así que aunque ahora no haya nodo
-// la orden se aplica al reconectar.
+// cuando vuelva a estar conectado. Ojo: el código de vinculación vence
+// ~5 min después de generarse, así que si el reloj tarda más en
+// reconectar el canje falla y hay que generar otro desde el cel.
 
 // true si hay un reloj (u otro nodo Wear) conectado en este momento.
 suspend fun hayRelojConectado(context: Context): Boolean =
@@ -23,14 +24,15 @@ suspend fun hayRelojConectado(context: Context): Boolean =
         }.getOrDefault(false)
     }
 
-// Manda {token, nombre} al reloj para que guarde la sesión.
+// Manda el código de 6 dígitos al reloj; él lo canjea con
+// POST /api/auth/reloj/canjear y guarda su token de 30 días.
 // Devuelve si el reloj estaba conectado al enviar (si no, se aplica
-// al reconectar). Lanza excepción si el envío falla.
-suspend fun enviarSesionAlReloj(context: Context, sesion: Sesion): Boolean {
+// al reconectar, siempre que el código siga vigente).
+// Lanza excepción si el envío falla.
+suspend fun enviarCodigoVinculacion(context: Context, codigo: String): Boolean {
     val conectado = hayRelojConectado(context)
-    val peticion = PutDataMapRequest.create(RUTA_SESION).apply {
-        dataMap.putString("token", sesion.token)
-        dataMap.putString("nombre", sesion.nombre)
+    val peticion = PutDataMapRequest.create(RUTA_VINCULAR).apply {
+        dataMap.putString("codigo", codigo)
     }.asPutDataRequest()
     withContext(Dispatchers.IO) {
         Wearable.getDataClient(context).putDataItem(peticion).await()
