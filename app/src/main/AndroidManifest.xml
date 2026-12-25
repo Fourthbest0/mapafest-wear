@@ -26,6 +26,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Recibe la sesión que manda el celular por Data Layer -->
+        <service
+            android:name=".SesionWearableService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".ProximoEventoTileService"
             android:exported="true"

@@ -46,6 +46,9 @@ dependencies {
     // Avisos periódicos (WorkManager)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
+    // Data Layer: recibir la sesión que manda el celular
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+
     // Pruebas unitarias de la lógica pura (tarea 4)
     testImplementation("junit:junit:4.13.2")
     // org.json real para probar el parseo de favoritos en JVM

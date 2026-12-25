@@ -82,6 +82,14 @@ fun programarAvisos(context: Context) {
     )
 }
 
+// Cancela los avisos periódicos y cualquier revisión pendiente.
+// Se usa al desvincular el reloj desde el celular.
+fun cancelarAvisos(context: Context) {
+    val wm = WorkManager.getInstance(context)
+    wm.cancelUniqueWork(TRABAJO_AVISOS)
+    wm.cancelUniqueWork(TRABAJO_AVISOS_AHORA)
+}
+
 // Corre el mismo worker una sola vez, ya (al abrir/volver a la app o
 // tras vincular), sin esperar al ciclo de 6 h. KEEP evita encolar otro
 // si ya hay uno corriendo; los ids en prefs impiden repetir avisos.

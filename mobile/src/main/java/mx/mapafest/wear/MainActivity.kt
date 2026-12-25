@@ -26,6 +26,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -209,6 +212,7 @@ fun PantallaPrincipal(
     var detalle by remember { mutableStateOf<EventoMovil?>(null) }
     var favoritos by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var cargandoFavs by remember { mutableStateOf(true) }
+    var pestana by remember { mutableStateOf("eventos") }
 
     // Carga los ids de favoritos del usuario al entrar.
     LaunchedEffect(sesion.token) {
@@ -249,23 +253,54 @@ fun PantallaPrincipal(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Colores.Fondo)) {
-        val evento = detalle
-        if (evento == null) {
-            PantallaEventos(
-                favoritos = favoritos,
-                cargandoFavs = cargandoFavs,
-                nombreUsuario = sesion.nombre,
-                onEvento = { detalle = it },
-                onFavorito = { alternarFavorito(it) },
-                onSalir = onSalir,
+    Column(Modifier.fillMaxSize().background(Colores.Fondo)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                detalle != null -> PantallaDetalle(
+                    evento = detalle!!,
+                    esFavorito = detalle!!.id in favoritos,
+                    onVolver = { detalle = null },
+                    onFavorito = { alternarFavorito(detalle!!) },
+                )
+                pestana == "cuenta" -> PantallaCuenta(
+                    sesion = sesion,
+                    onCerrarSesion = onSalir,
+                )
+                else -> PantallaEventos(
+                    favoritos = favoritos,
+                    cargandoFavs = cargandoFavs,
+                    nombreUsuario = sesion.nombre,
+                    onEvento = { detalle = it },
+                    onFavorito = { alternarFavorito(it) },
+                )
+            }
+        }
+        NavigationBar(containerColor = Colores.Fondo) {
+            NavigationBarItem(
+                selected = pestana == "eventos" && detalle == null,
+                onClick = { pestana = "eventos"; detalle = null },
+                icon = {},
+                label = { Text("Eventos", fontSize = 12.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Colores.Ambar,
+                    selectedTextColor = Colores.Ambar,
+                    indicatorColor = Colores.Ambar.copy(alpha = 0.15f),
+                    unselectedIconColor = Colores.Texto.copy(alpha = 0.6f),
+                    unselectedTextColor = Colores.Texto.copy(alpha = 0.6f),
+                ),
             )
-        } else {
-            PantallaDetalle(
-                evento = evento,
-                esFavorito = evento.id in favoritos,
-                onVolver = { detalle = null },
-                onFavorito = { alternarFavorito(evento) },
+            NavigationBarItem(
+                selected = pestana == "cuenta",
+                onClick = { pestana = "cuenta"; detalle = null },
+                icon = {},
+                label = { Text("Mi cuenta", fontSize = 12.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Colores.Ambar,
+                    selectedTextColor = Colores.Ambar,
+                    indicatorColor = Colores.Ambar.copy(alpha = 0.15f),
+                    unselectedIconColor = Colores.Texto.copy(alpha = 0.6f),
+                    unselectedTextColor = Colores.Texto.copy(alpha = 0.6f),
+                ),
             )
         }
     }
@@ -278,7 +313,6 @@ fun PantallaEventos(
     nombreUsuario: String,
     onEvento: (EventoMovil) -> Unit,
     onFavorito: (EventoMovil) -> Unit,
-    onSalir: () -> Unit,
 ) {
     val context = LocalContext.current
     var estado by remember { mutableStateOf<Estado>(Estado.Cargando) }
@@ -346,7 +380,6 @@ fun PantallaEventos(
                     onFavorito = onFavorito,
                     onAlternarFiltro = { soloFavoritos = !soloFavoritos },
                     onActualizar = { intento++ },
-                    onSalir = onSalir,
                 )
             }
         }
@@ -364,7 +397,6 @@ fun ListaEventos(
     onFavorito: (EventoMovil) -> Unit,
     onAlternarFiltro: () -> Unit,
     onActualizar: () -> Unit,
-    onSalir: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -396,9 +428,6 @@ fun ListaEventos(
                             color = Colores.Ambar,
                             fontSize = 13.sp,
                         )
-                    }
-                    TextButton(onClick = onSalir) {
-                        Text("Salir", color = Colores.Texto.copy(alpha = 0.7f), fontSize = 13.sp)
                     }
                 }
             }

@@ -8,8 +8,8 @@ https://mapafest-backend.onrender.com — tarda en despertar, ~1 min).
 
 App Android de teléfono (Kotlin + Compose Material3) en `mobile/`,
 mismo `applicationId` (mx.mapafest.wear) que el reloj para que Android
-las trate como la misma app y Data Layer las empareje. Sin login, sin
-mapa, sin favoritos. Firma: ambas usan la firma debug por defecto en
+las trate como la misma app y Data Layer las empareje. Sin mapa.
+Firma: ambas usan la firma debug por defecto en
 compilaciones de desarrollo (mismo keystore de depuración de la
 máquina); para release hay que configurar el mismo keystore en las
 dos.
@@ -71,6 +71,30 @@ service cloud.firestore {
   }
 }
 ```
+
+### Mi cuenta + vinculación del reloj por Data Layer (hecho)
+- Barra inferior `NavigationBar` con "Eventos" y "Mi cuenta" (el botón
+  "Salir" de la lista se quitó; el cierre de sesión vive en Mi cuenta).
+- `PantallaCuenta.kt`: nombre, "Sesión iniciada", "Vincular mi reloj",
+  "Desvincular reloj" y "Cerrar sesión".
+- `DataLayer.kt`: `enviarSesionAlReloj()` manda DataMap {token, nombre}
+  por `DataClient.putDataItem` a la ruta "/sesion";
+  `desvincularReloj()` manda "/desvincular". `hayRelojConectado()` usa
+  `NodeClient.connectedNodes` solo para el mensaje ("se aplicará al
+  reconectar"). Los DataItems se sincronizan solos al reconectar, así
+  que una orden con el reloj apagado se aplica después.
+- Reloj: `SesionWearableService` (WearableListenerService, manifest con
+  DATA_CHANGED) recibe "/sesion" → `guardarVinculacion` con el mismo
+  token/nombre que usa el código de 6 dígitos, limpia la marca de sesión
+  expirada y programa avisos; "/desvincular" → `desvincular()` +
+  `cancelarAvisos()` (nuevo en Avisos.kt, cancela el trabajo periódico
+  y el único). El código de respaldo sigue funcionando igual.
+- El JWT del login (~1 h) sirve en /api/favoritos y /api/resenas: el
+  backend solo restringe tokens con `tipo==="reloj"`. Ojo: la sesión
+  que recibe el reloj caduca con el JWT (~1 h); después el reloj marca
+  sesión expirada y toca vincular otra vez (o usar el código, 30 días).
+- Dependencia nueva en ambos módulos: play-services-wearable:19.0.0.
+- Tokens nunca se escriben en logs.
 
 ### Falta (mobile)
 - Poner `mobile/google-services.json` (app Android en Firebase Console)
@@ -250,6 +274,9 @@ service cloud.firestore {
 
 ## Falta
 - Mergear `fix/resenas-solo-despues` del backend y redesplegar
+- Sesión del reloj por Data Layer dura lo que el JWT (~1 h); si se
+  quiere 30 días haría falta un endpoint en el backend que canjee el
+  JWT de usuario por token de reloj (avisar antes de tocar backend).
 
 ## Cómo probarlo
 1. `./gradlew.bat assembleDebug` e instalar en el reloj/emulador Wear.
