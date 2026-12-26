@@ -101,6 +101,15 @@ service cloud.firestore {
 - Dependencias nuevas en ambos módulos: play-services-wearable:19.0.0
   (+ kotlinx-coroutines-android en :app).
 - Tokens y códigos nunca se escriben en logs.
+- Fix entrega: el intent-filter de DATA_CHANGED necesitaba `<data
+  scheme="wear" host="*" pathPrefix="/">`; sin él Play Services no
+  entregaba el DataItem a la app ("Failed to deliver message").
+- Fix /desvincular: un DataItem sin cambios no genera onDataChanged.
+  Ambas rutas ahora llevan "ts" (millis del cel) + setUrgent(); el
+  reloj guarda el mayor ts aplicado en prefs aparte (datacapa_orden,
+  no la borra desvincular) e ignora órdenes viejas al reconectar.
+- PantallaCuenta del reloj se refresca sola ante cambios de
+  vinculación (CambiosVinculacion, StateFlow) aunque esté abierta.
 
 ### Falta (mobile)
 - Poner `mobile/google-services.json` (app Android en Firebase Console)

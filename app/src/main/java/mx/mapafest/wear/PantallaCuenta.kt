@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +80,13 @@ fun PantallaCuenta(onVolver: () -> Unit) {
     // la pantalla cambia a "Vinculado como …" sin re-entrar.
     RecargarAlVolver {
         permisoEstado++
+        nombre = nombreVinculado(context)
+    }
+
+    // Si el celular vincula o desvincula por Data Layer con esta
+    // pantalla abierta, se refresca sola sin esperar un ON_RESUME.
+    val versionVinculacion by CambiosVinculacion.version.collectAsState()
+    LaunchedEffect(versionVinculacion) {
         nombre = nombreVinculado(context)
     }
 

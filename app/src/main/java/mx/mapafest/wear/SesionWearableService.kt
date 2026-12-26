@@ -1,5 +1,6 @@
 package mx.mapafest.wear
 
+import android.content.Context
 import android.util.Log
 import android.widget.Toast
 import com.google.android.gms.wearable.DataEvent
@@ -16,6 +17,10 @@ import java.io.IOException
 
 private const val TAG = "SesionWearable"
 private const val TAG_LINK = "MapaFestLink"
+// Preferencias APARTE de cuenta_reloj: desvincular() borra todo lo
+// demás, pero el último ts aplicado debe sobrevivir para que una orden
+// vieja que llega después no resucite la sesión.
+private const val PREFS_ORDEN = "datacapa_orden"
 
 // Recibe órdenes del celular por Data Layer:
 //   "/vincular"    → DataMap {codigo}: el celular pidió un código con
@@ -36,21 +41,42 @@ class SesionWearableService : WearableListenerService() {
         events.use { buffer ->
             for (evento in buffer) {
                 if (evento.type != DataEvent.TYPE_CHANGED) continue
-                Log.d(TAG_LINK, "Evento Data Layer: ${evento.dataItem.uri.path}")
-                when (evento.dataItem.uri.path) {
-                    "/vincular" -> recibirCodigo(evento.dataItem)
+                val ruta = evento.dataItem.uri.path
+                Log.d(TAG_LINK, "Evento Data Layer: $ruta")
+                // Cada orden del cel trae "ts"; si al reconectar llegan
+                // varias, solo se aplica la más reciente.
+                val datos = DataMap.fromByteArray(evento.dataItem.data ?: ByteArray(0))
+                if (!ordenVigente(datos)) {
+                    Log.d(TAG_LINK, "Orden vieja descartada (ts <= último aplicado)")
+                    continue
+                }
+                when (ruta) {
+                    "/vincular" -> recibirCodigo(evento.dataItem, datos)
                     "/desvincular" -> {
                         desvincular(this)
                         cancelarAvisos(this)
+                        CambiosVinculacion.notificar()
+                        Log.d(TAG_LINK, "Sesión borrada y avisos cancelados")
                     }
                 }
             }
         }
     }
 
-    private fun recibirCodigo(item: DataItem) {
-        val datos = DataMap.fromByteArray(item.data ?: return) ?: return
-        val codigo = datos.getString("codigo") ?: return
+    // true si la orden es más nueva que la última aplicada. El ts es
+    // del reloj del cel; ambos dispositivos sincronizan hora por red,
+    // así que la comparación es válida. Items sin "ts" (versiones
+    // viejas) siempre pasan.
+    private fun ordenVigente(datos: DataMap?): Boolean {
+        val ts = datos?.takeIf { it.containsKey("ts") }?.getLong("ts") ?: return true
+        val prefs = getSharedPreferences(PREFS_ORDEN, Context.MODE_PRIVATE)
+        if (ts <= prefs.getLong("ultimo_ts", Long.MIN_VALUE)) return false
+        prefs.edit().putLong("ultimo_ts", ts).apply()
+        return true
+    }
+
+    private fun recibirCodigo(item: DataItem, datos: DataMap?) {
+        val codigo = datos?.getString("codigo") ?: return
         Log.d(TAG_LINK, "DataItem /vincular recibido; canjeando código")
         // canjearCodigo es bloqueante (HttpURLConnection): va fuera
         // del hilo principal.
@@ -63,6 +89,7 @@ class SesionWearableService : WearableListenerService() {
                 programarAvisos(this@SesionWearableService)
                 revisarAvisosAhora(this@SesionWearableService)
                 Log.d(TAG_LINK, "Vinculación guardada; avisos programados")
+                CambiosVinculacion.notificar()
                 avisar("Reloj vinculado: ${vinculacion.nombre}")
             } catch (e: CodigoRechazadoException) {
                 Log.w(TAG_LINK, "Canje rechazado: ${e.message}")

@@ -1,6 +1,7 @@
 package mx.mapafest.wear
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -83,4 +84,15 @@ fun sesionExpirada(context: Context): Boolean =
 
 fun limpiarSesionExpirada(context: Context) {
     preferencias(context).edit().remove("sesion_expirada").apply()
+}
+
+// Avisa a las pantallas abiertas cuando la vinculación cambia fuera de
+// ellas (el servicio Data Layer guarda/borra la sesión en segundo
+// plano). La versión solo sube; quien escucha vuelve a leer las prefs.
+object CambiosVinculacion {
+    private val _version = MutableStateFlow(0)
+    val version = _version
+    fun notificar() {
+        _version.value++
+    }
 }
