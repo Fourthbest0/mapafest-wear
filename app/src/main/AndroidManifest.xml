@@ -26,12 +26,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Recibe la sesión que manda el celular por Data Layer -->
+        <!-- Recibe la sesión que manda el celular por Data Layer.
+             El <data> es obligatorio: Play Services entrega el evento
+             como intent con URI wear://<nodo>/<ruta> y sin él el
+             filtro no matchea ("Failed to deliver message"). -->
         <service
             android:name=".SesionWearableService"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/" />
             </intent-filter>
         </service>
 

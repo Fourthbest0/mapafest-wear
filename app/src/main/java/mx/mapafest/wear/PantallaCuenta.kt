@@ -73,8 +73,13 @@ fun PantallaCuenta(onVolver: () -> Unit) {
     // permisoEstado se lee para que la pantalla se actualice al responder.
     val refrescoPermiso = permisoEstado
     // Y también al volver a la app: si el usuario tocó los avisos en
-    // Ajustes, el aviso "Avisos desactivados" desaparece solo.
-    RecargarAlVolver { permisoEstado++ }
+    // Ajustes, el aviso "Avisos desactivados" desaparece solo; y si el
+    // celular vinculó el reloj por Data Layer mientras estábamos aquí,
+    // la pantalla cambia a "Vinculado como …" sin re-entrar.
+    RecargarAlVolver {
+        permisoEstado++
+        nombre = nombreVinculado(context)
+    }
 
     // Abre los ajustes del canal exacto si se pudo identificar, y como
     // destino final la ficha de la app (ACTION_APPLICATION_DETAILS_

@@ -1,11 +1,14 @@
 package mx.mapafest.wear
 
 import android.content.Context
+import android.util.Log
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+private const val TAG_LINK = "MapaFestLink"
 
 // Rutas que escucha SesionWearableService en el reloj.
 private const val RUTA_VINCULAR = "/vincular"
@@ -15,6 +18,7 @@ private const val RUTA_DESVINCULAR = "/desvincular"
 // cuando vuelva a estar conectado. Ojo: el código de vinculación vence
 // ~5 min después de generarse, así que si el reloj tarda más en
 // reconectar el canje falla y hay que generar otro desde el cel.
+// Nunca se imprimen códigos ni tokens en los logs.
 
 // true si hay un reloj (u otro nodo Wear) conectado en este momento.
 suspend fun hayRelojConectado(context: Context): Boolean =
@@ -31,11 +35,18 @@ suspend fun hayRelojConectado(context: Context): Boolean =
 // Lanza excepción si el envío falla.
 suspend fun enviarCodigoVinculacion(context: Context, codigo: String): Boolean {
     val conectado = hayRelojConectado(context)
+    Log.d(TAG_LINK, "Enviando /vincular (reloj conectado: $conectado)")
     val peticion = PutDataMapRequest.create(RUTA_VINCULAR).apply {
         dataMap.putString("codigo", codigo)
     }.asPutDataRequest()
-    withContext(Dispatchers.IO) {
-        Wearable.getDataClient(context).putDataItem(peticion).await()
+    try {
+        withContext(Dispatchers.IO) {
+            Wearable.getDataClient(context).putDataItem(peticion).await()
+        }
+        Log.d(TAG_LINK, "DataItem /vincular entregado a Play Services")
+    } catch (e: Exception) {
+        Log.e(TAG_LINK, "Falló putDataItem /vincular", e)
+        throw e
     }
     return conectado
 }
@@ -44,9 +55,11 @@ suspend fun enviarCodigoVinculacion(context: Context, codigo: String): Boolean {
 // los avisos. El celular conserva su propia sesión.
 suspend fun desvincularReloj(context: Context): Boolean {
     val conectado = hayRelojConectado(context)
+    Log.d(TAG_LINK, "Enviando /desvincular (reloj conectado: $conectado)")
     val peticion = PutDataMapRequest.create(RUTA_DESVINCULAR).asPutDataRequest()
     withContext(Dispatchers.IO) {
         Wearable.getDataClient(context).putDataItem(peticion).await()
     }
+    Log.d(TAG_LINK, "DataItem /desvincular entregado a Play Services")
     return conectado
 }

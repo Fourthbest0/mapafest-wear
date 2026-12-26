@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private const val TAG = "SesionWearable"
+private const val TAG_LINK = "MapaFestLink"
 
 // Recibe órdenes del celular por Data Layer:
 //   "/vincular"    → DataMap {codigo}: el celular pidió un código con
@@ -35,6 +36,7 @@ class SesionWearableService : WearableListenerService() {
         events.use { buffer ->
             for (evento in buffer) {
                 if (evento.type != DataEvent.TYPE_CHANGED) continue
+                Log.d(TAG_LINK, "Evento Data Layer: ${evento.dataItem.uri.path}")
                 when (evento.dataItem.uri.path) {
                     "/vincular" -> recibirCodigo(evento.dataItem)
                     "/desvincular" -> {
@@ -49,22 +51,28 @@ class SesionWearableService : WearableListenerService() {
     private fun recibirCodigo(item: DataItem) {
         val datos = DataMap.fromByteArray(item.data ?: return) ?: return
         val codigo = datos.getString("codigo") ?: return
+        Log.d(TAG_LINK, "DataItem /vincular recibido; canjeando código")
         // canjearCodigo es bloqueante (HttpURLConnection): va fuera
         // del hilo principal.
         scope.launch {
             try {
                 val vinculacion = canjearCodigo(codigo)
+                Log.d(TAG_LINK, "Canje OK; guardando vinculación")
                 guardarVinculacion(this@SesionWearableService, vinculacion)
                 limpiarSesionExpirada(this@SesionWearableService)
                 programarAvisos(this@SesionWearableService)
                 revisarAvisosAhora(this@SesionWearableService)
+                Log.d(TAG_LINK, "Vinculación guardada; avisos programados")
                 avisar("Reloj vinculado: ${vinculacion.nombre}")
             } catch (e: CodigoRechazadoException) {
-                Log.w(TAG, "Código rechazado por el backend")
+                Log.w(TAG_LINK, "Canje rechazado: ${e.message}")
                 avisar("No se pudo vincular: ${e.message}. Genera un código nuevo en el cel.")
             } catch (e: IOException) {
-                Log.w(TAG, "Sin conexión para canjear el código", e)
+                Log.w(TAG_LINK, "Canje sin conexión", e)
                 avisar("Sin conexión. Si el código sigue vigente, vincula otra vez desde el cel.")
+            } catch (e: Exception) {
+                Log.e(TAG_LINK, "Canje falló", e)
+                avisar("No se pudo vincular. Intenta de nuevo desde el cel.")
             }
         }
     }
