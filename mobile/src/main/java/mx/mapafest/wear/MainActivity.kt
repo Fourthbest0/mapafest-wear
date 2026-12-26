@@ -522,6 +522,8 @@ fun PantallaDetalle(
     var enviandoReporte by remember { mutableStateOf(false) }
     var reporteOk by remember { mutableStateOf(false) }
     var reporteError by remember { mutableStateOf<String?>(null) }
+    var enviandoReloj by remember { mutableStateOf(false) }
+    var avisoReloj by remember { mutableStateOf<String?>(null) }
 
     fun enviarReporte() {
         scope.launch {
@@ -599,6 +601,37 @@ fun PantallaDetalle(
                     Text("Comprar boletos", color = Colores.Fondo, fontSize = 13.sp)
                 }
             }
+        }
+        Button(
+            onClick = {
+                scope.launch {
+                    enviandoReloj = true
+                    avisoReloj = null
+                    try {
+                        val conectado = enviarVerEnReloj(context, evento)
+                        avisoReloj = if (conectado) {
+                            "Enviado al reloj"
+                        } else {
+                            "Reloj no detectado; se aplicará al reconectar"
+                        }
+                    } catch (e: Exception) {
+                        avisoReloj = "No se pudo enviar al reloj"
+                    } finally {
+                        enviandoReloj = false
+                    }
+                }
+            },
+            enabled = !enviandoReloj,
+            colors = ButtonDefaults.buttonColors(containerColor = Colores.Gratis),
+        ) {
+            Text(
+                if (enviandoReloj) "Enviando…" else "Ver en el reloj",
+                color = Colores.Fondo,
+                fontSize = 13.sp,
+            )
+        }
+        avisoReloj?.let {
+            Text(it, color = Colores.Ambar, fontSize = 13.sp)
         }
         if (reporteOk) {
             Text(

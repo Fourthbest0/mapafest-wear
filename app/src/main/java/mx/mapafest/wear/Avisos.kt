@@ -32,6 +32,7 @@ private const val URL_FAVORITOS = "https://mapafest-backend.onrender.com/api/fav
 private const val URL_RESENAS_MIAS = "https://mapafest-backend.onrender.com/api/resenas/mias"
 private const val CANAL_AVISOS = "avisos_eventos"
 private const val CANAL_CALIFICAR = "calificar_eventos"
+private const val CANAL_VER_EVENTO = "ver_en_reloj"
 private const val TRABAJO_AVISOS = "avisos_favoritos"
 private const val TRABAJO_AVISOS_AHORA = "avisos_favoritos_ahora"
 private const val HORAS_ENTRE_AVISO_E_INICIO = 24L // solo para reseñas
@@ -321,7 +322,7 @@ private fun tienePermisoNotificaciones(context: Context): Boolean =
 // activo, devuelve null.
 fun canalNotificacionesApagado(context: Context): String? {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    return listOf(CANAL_AVISOS, CANAL_CALIFICAR).firstOrNull { id ->
+    return listOf(CANAL_AVISOS, CANAL_CALIFICAR, CANAL_VER_EVENTO).firstOrNull { id ->
         manager.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE
     }
 }
@@ -404,6 +405,34 @@ fun avisarCalificar(context: Context, idEvento: Int, nombre: String) {
         .build()
 
     manager.notify(2000 + idEvento, notificacion)
+}
+
+// Aviso "Ver en el reloj": llega por Data Layer cuando el cel manda un
+// evento y la app está cerrada. Al tocarlo abre el detalle del evento.
+// Si el permiso está denegado no truena: solo se registra en Logcat.
+fun avisarVerEvento(context: Context) {
+    if (!tienePermisoNotificaciones(context)) {
+        Log.w(TAG_AVISOS, "Sin permiso de notificaciones: no se muestra 'ver en el reloj'")
+        return
+    }
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    crearCanal(
+        manager, CANAL_VER_EVENTO, "Ver en el reloj",
+        "Cuando el celular te manda un evento para ver"
+    )
+    val pendiente = EventoParaVer.pendiente(context)
+    val notificacion = NotificationCompat.Builder(context, CANAL_VER_EVENTO)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("MapaFest")
+        .setContentText(
+            pendiente?.nombre?.ifBlank { null }
+                ?.let { "Toca para ver $it" }
+                ?: "Toca para ver el evento"
+        )
+        .setContentIntent(pendingIntentApp(context, "abrir_evento" to 1))
+        .setAutoCancel(true)
+        .build()
+    manager.notify(3000 + (pendiente?.id ?: 0), notificacion)
 }
 
 // Aviso de prueba para la demo: no depende de favoritos ni de fechas.

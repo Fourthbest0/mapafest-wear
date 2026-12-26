@@ -111,6 +111,24 @@ service cloud.firestore {
 - PantallaCuenta del reloj se refresca sola ante cambios de
   vinculación (CambiosVinculacion, StateFlow) aunque esté abierta.
 
+### "Ver en el reloj" (hecho)
+- Cel: botón "Ver en el reloj" en el detalle → `enviarVerEnReloj()`
+  manda `/ver_evento` con id + nombre/fecha/categoría (datos de
+  exhibición, por si el evento no está en el top 5 de /reloj o no hay
+  internet) + ts + setUrgent(). Mismo patrón que vincular/desvincular.
+- Reloj: `SesionWearableService` recibe `/ver_evento` → descarta si el
+  ts tiene más de 10 min (orden vieja al reconectar) → guarda en prefs
+  `evento_pendiente` (VerEnReloj.kt). Si `AppAbierta` (onResume/onPause
+  de MainActivity) navega al detalle vía `EventoParaVer.version`
+  (StateFlow); si no, notificación del canal `ver_en_reloj` que abre
+  el detalle con extra `abrir_evento`.
+- `PantallaDetalleEvento`: muestra lo enviado; si faltan datos busca en
+  /api/eventos/reloj y luego en el cache. No encontrado → mensaje +
+  Reintentar. Permiso de notificaciones denegado → solo Logcat, no
+  truena.
+- El filtro `pathPrefix="/"` del manifest ya cubre `/ver_evento`.
+- Canal `ver_en_reloj` agregado al chequeo de canales apagados.
+
 ### Falta (mobile)
 - Poner `mobile/google-services.json` (app Android en Firebase Console)
   y publicar las reglas de arriba.

@@ -13,6 +13,7 @@ private const val TAG_LINK = "MapaFestLink"
 // Rutas que escucha SesionWearableService en el reloj.
 private const val RUTA_VINCULAR = "/vincular"
 private const val RUTA_DESVINCULAR = "/desvincular"
+private const val RUTA_VER_EVENTO = "/ver_evento"
 
 // Los DataItems quedan guardados en el teléfono y se entregan al reloj
 // cuando vuelva a estar conectado. Ojo: el código de vinculación vence
@@ -74,6 +75,32 @@ suspend fun desvincularReloj(context: Context): Boolean {
         Log.d(TAG_LINK, "DataItem /desvincular entregado a Play Services")
     } catch (e: Exception) {
         Log.e(TAG_LINK, "Falló putDataItem /desvincular", e)
+        throw e
+    }
+    return conectado
+}
+
+// "Ver en el reloj": manda el id y los datos de exhibición (nombre,
+// fecha, categoría) para que el detalle funcione aunque el evento no
+// esté en el top 5 de /api/eventos/reloj o no haya internet.
+// Mismo patrón: ts + setUrgent(); el reloj descarta órdenes viejas.
+suspend fun enviarVerEnReloj(context: Context, evento: EventoMovil): Boolean {
+    val conectado = hayRelojConectado(context)
+    Log.d(TAG_LINK, "Enviando /ver_evento id=${evento.id} (reloj conectado: $conectado)")
+    val peticion = PutDataMapRequest.create(RUTA_VER_EVENTO).apply {
+        dataMap.putInt("id", evento.id)
+        dataMap.putString("nombre", evento.nombre)
+        dataMap.putLong("fecha_ms", evento.fechaInicio.toEpochMilli())
+        dataMap.putString("categoria", evento.categoria)
+        dataMap.putLong("ts", System.currentTimeMillis())
+    }.asPutDataRequest().setUrgent()
+    try {
+        withContext(Dispatchers.IO) {
+            Wearable.getDataClient(context).putDataItem(peticion).await()
+        }
+        Log.d(TAG_LINK, "DataItem /ver_evento entregado a Play Services")
+    } catch (e: Exception) {
+        Log.e(TAG_LINK, "Falló putDataItem /ver_evento", e)
         throw e
     }
     return conectado

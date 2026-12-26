@@ -28,6 +28,9 @@ private const val PREFS_ORDEN = "datacapa_orden"
 //                    válido 5 min) y aquí se canjea con el flujo actual
 //                    para obtener el token del reloj de 30 días.
 //   "/desvincular" → borra la sesión y cancela los avisos.
+//   "/ver_evento"  → {id, nombre, fecha_ms, categoria, ts}: guarda el
+//                    evento y navega al detalle si la app está abierta,
+//                    o manda notificación si no.
 // Los DataItems se sincronizan solos cuando el reloj reconecta, pero si
 // el código tardó más de 5 min en llegar, el canje falla y hay que
 // generar uno nuevo desde el cel.
@@ -36,6 +39,12 @@ class SesionWearableService : WearableListenerService() {
     // El canje es una llamada HTTP bloqueante: corre en IO. El scope no
     // depende del ciclo de vida del servicio para no morir a la mitad.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    companion object {
+        // Una orden "/ver_evento" más vieja que esto se descarta: si el
+        // reloj estuvo apagado horas, no debe saltar un evento viejo.
+        private const val MAX_EDAD_VER_EVENTO_MS = 10L * 60 * 1000
+    }
 
     override fun onDataChanged(events: DataEventBuffer) {
         events.use { buffer ->
@@ -58,6 +67,7 @@ class SesionWearableService : WearableListenerService() {
                         CambiosVinculacion.notificar()
                         Log.d(TAG_LINK, "Sesión borrada y avisos cancelados")
                     }
+                    "/ver_evento" -> recibirVerEvento(datos)
                 }
             }
         }
@@ -101,6 +111,40 @@ class SesionWearableService : WearableListenerService() {
                 Log.e(TAG_LINK, "Canje falló", e)
                 avisar("No se pudo vincular. Intenta de nuevo desde el cel.")
             }
+        }
+    }
+
+    private fun recibirVerEvento(datos: DataMap?) {
+        val id = datos?.getInt("id", -1) ?: -1
+        if (id < 0) {
+            Log.w(TAG_LINK, "DataItem /ver_evento sin id válido")
+            return
+        }
+        // Orden vieja al reconectar: no saltar eventos de hace horas.
+        val ts = datos?.getLong("ts", 0L) ?: 0L
+        if (ts > 0 && System.currentTimeMillis() - ts > MAX_EDAD_VER_EVENTO_MS) {
+            Log.d(TAG_LINK, "Orden /ver_evento vieja (hace ${
+                (System.currentTimeMillis() - ts) / 60000
+            } min), se descarta")
+            return
+        }
+        val nombre = datos?.getString("nombre") ?: ""
+        val fechaMs = datos?.getLong("fecha_ms", 0L) ?: 0L
+        val categoria = datos?.getString("categoria") ?: "gratuito"
+        EventoParaVer.guardar(
+            this,
+            EventoEntrante(
+                id = id,
+                nombre = nombre,
+                fechaInicio = if (fechaMs > 0) java.time.Instant.ofEpochMilli(fechaMs) else null,
+                categoria = categoria,
+            )
+        )
+        Log.d(TAG_LINK, "Evento guardado id=$id; appAbierta=${AppAbierta.activa}")
+        if (AppAbierta.activa) {
+            EventoParaVer.notificar()
+        } else {
+            avisarVerEvento(this)
         }
     }
 

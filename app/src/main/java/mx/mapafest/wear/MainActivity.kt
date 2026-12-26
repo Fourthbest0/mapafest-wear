@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +67,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* no hace falta guardar la respuesta */ }
 
+    override fun onResume() {
+        super.onResume()
+        AppAbierta.activa = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AppAbierta.activa = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // La notificación "Ver en el reloj" abre la app con este extra.
+        val abrirEvento = intent.getBooleanExtra("abrir_evento", false)
         programarAvisos(this)
         revisarAvisosAhora(this) // primera revisión sin esperar 6 h
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -88,12 +102,28 @@ class MainActivity : ComponentActivity() {
                     intent.getStringExtra("resenar_nombre") ?: ""
                 }
                 var enCuenta by remember { mutableStateOf(false) }
+                // "Ver en el reloj": id del evento pedido por el cel,
+                // ya sea por la notificación (extra) o por Data Layer
+                // con la app abierta (EventoParaVer.version).
+                var detalleEvento by remember {
+                    mutableStateOf(
+                        if (abrirEvento) EventoParaVer.pendiente(this@MainActivity)?.id else null
+                    )
+                }
+                val versionEvento by EventoParaVer.version.collectAsState()
+                LaunchedEffect(versionEvento) {
+                    if (versionEvento > 0) {
+                        detalleEvento = EventoParaVer.pendiente(this@MainActivity)?.id
+                    }
+                }
                 if (resenaId > 0) {
                     PantallaResena(
                         eventoId = resenaId,
                         nombreEvento = resenaNombre,
                         onVolver = { resenaId = -1 },
                     )
+                } else if (detalleEvento != null) {
+                    PantallaDetalleEvento(onVolver = { detalleEvento = null })
                 } else if (enCuenta) {
                     PantallaCuenta(onVolver = { enCuenta = false })
                 } else {
@@ -256,6 +286,65 @@ fun recordarPrimerPlano(): Boolean {
         onDispose { ciclo?.removeObserver(observador) }
     }
     return activo
+}
+
+// Detalle del evento que el celular mandó por "Ver en el reloj".
+// Muestra lo que llegó por Data Layer; si faltan datos busca en la
+// lista del reloj y en el cache. null = no se encontró.
+@Composable
+fun PantallaDetalleEvento(onVolver: () -> Unit) {
+    val context = LocalContext.current
+    var evento by remember { mutableStateOf<Evento?>(null) }
+    var cargando by remember { mutableStateOf(true) }
+    var intento by remember { mutableIntStateOf(0) }
+
+    BackHandler(onBack = onVolver)
+
+    LaunchedEffect(intento) {
+        cargando = true
+        evento = withContext(Dispatchers.IO) { eventoParaDetalle(context) }
+        cargando = false
+    }
+
+    when {
+        cargando -> Mensaje {
+            CircularProgressIndicator()
+            Text("Buscando evento…")
+        }
+        evento == null -> Mensaje {
+            Text("Evento no encontrado", fontWeight = FontWeight.Bold)
+            Text(
+                "Puede que ya no exista o que no haya internet",
+                style = MaterialTheme.typography.caption2,
+                color = Colores.Texto.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+            )
+            CompactChip(onClick = { intento++ }, label = { Text("Reintentar") })
+            CompactChip(onClick = onVolver, label = { Text("Volver") })
+        }
+        else -> {
+            val e = evento!!
+            ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
+                item { ListHeader { Text("Evento") } }
+                item {
+                    Text(
+                        e.nombre,
+                        color = Color(e.color),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                item { Text(e.fechaLegible()) }
+                item {
+                    Text(
+                        if (e.esDePaga) "De paga" else "Gratis",
+                        color = Color(e.color),
+                        style = MaterialTheme.typography.caption2,
+                    )
+                }
+                item { CompactChip(onClick = onVolver, label = { Text("Volver") }) }
+            }
+        }
+    }
 }
 
 // Contenido centrado con márgenes para que no se corte en pantallas redondas.
